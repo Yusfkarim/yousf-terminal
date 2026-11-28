@@ -820,6 +820,54 @@ HTML = r"""<!DOCTYPE html>
     .stat-item .val{font-size:10.5px;}
     .stat-item svg{width:12px;height:12px;}
     .bar-wrap{height:4px;}}
+
+  /* ── Custom Modal + Toast (replaces native dialogs) ── */
+  #modal-backdrop{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.75);
+    backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+    display:flex;align-items:center;justify-content:center;padding:20px;
+    opacity:0;pointer-events:none;transition:opacity .18s;}
+  #modal-backdrop.show{opacity:1;pointer-events:auto;}
+  #modal{width:100%;max-width:420px;background:linear-gradient(160deg,#0d130d,#0a0f0a);
+    border:1px solid var(--line);border-radius:14px;padding:24px 22px 20px;
+    box-shadow:0 0 40px rgba(0,255,65,.12),0 18px 50px rgba(0,0,0,.6);
+    transform:scale(.9) translateY(12px);transition:transform .18s;}
+  #modal-backdrop.show #modal{transform:scale(1) translateY(0);}
+  #modal.danger{border-color:rgba(255,59,59,.55);box-shadow:0 0 40px rgba(255,59,59,.16),0 18px 50px rgba(0,0,0,.6);}
+  #modal.danger .m-ico{color:var(--err);border-color:rgba(255,59,59,.4);}
+  .m-ico{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;
+    background:rgba(0,255,65,.06);border:1px solid rgba(0,255,65,.3);margin:0 auto 14px;}
+  .m-ico svg{width:24px;height:24px;}
+  .m-title{font-size:15px;font-weight:800;text-align:center;color:var(--g);
+    text-shadow:0 0 8px rgba(0,255,65,.5);margin-bottom:8px;letter-spacing:.5px;}
+  .m-body{font-size:13px;color:var(--g2);text-align:center;line-height:1.7;
+    white-space:pre-line;margin-bottom:20px;}
+  .m-body b{color:var(--g);}
+  .m-btns{display:flex;gap:12px;}
+  .m-btn{flex:1;padding:11px 14px;border-radius:9px;font-size:13px;font-weight:800;
+    cursor:pointer;border:1px solid var(--line);background:rgba(0,0,0,.4);color:var(--g2);
+    font-family:var(--mono);transition:.15s;letter-spacing:.5px;}
+  .m-btn:hover{background:rgba(0,255,65,.1);color:var(--g);}
+  .m-btn.primary{background:linear-gradient(180deg,#00ff41,#00b324);color:#04120a;
+    border-color:#00ff41;box-shadow:0 0 18px rgba(0,255,65,.35);}
+  .m-btn.primary:hover{box-shadow:0 0 26px rgba(0,255,65,.55);transform:translateY(-1px);}
+  .m-btn.danger{background:linear-gradient(180deg,#ff3b3b,#cc2424);color:#1a0606;
+    border-color:#ff3b3b;box-shadow:0 0 18px rgba(255,59,59,.35);}
+  .m-btn.danger:hover{box-shadow:0 0 26px rgba(255,59,59,.55);transform:translateY(-1px);}
+  .m-btn:active{transform:scale(.97);}
+  @media(max-width:480px){#modal{padding:20px 16px 16px}.m-btn{padding:13px 10px;font-size:12.5px}}
+
+  #toast-wrap{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:10001;
+    display:flex;flex-direction:column;gap:8px;align-items:center;width:max-content;max-width:90vw;pointer-events:none;}
+  .toast{display:flex;align-items:center;gap:9px;padding:11px 18px;border-radius:9px;
+    background:linear-gradient(160deg,#0d130d,#0a0f0a);border:1px solid var(--line);
+    color:var(--g);font-size:13px;font-weight:700;box-shadow:0 0 22px rgba(0,255,65,.18),0 8px 24px rgba(0,0,0,.5);
+    opacity:0;transform:translateY(14px);transition:opacity .25s,transform .25s;white-space:nowrap;font-family:var(--mono);}
+  .toast.show{opacity:1;transform:translateY(0);}
+  .toast svg{width:15px;height:15px;flex:none;}
+  .toast.err{border-color:rgba(255,59,59,.5);color:var(--err);
+    box-shadow:0 0 22px rgba(255,59,59,.2),0 8px 24px rgba(0,0,0,.5);}
+  .toast.ok svg{color:var(--g);}
+  .toast.err svg{color:var(--err);}
 </style>
 </head>
 <body>
@@ -949,9 +997,54 @@ let statsTimer=null;
 
 const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function scrollBottom(){ main.scrollTop=main.scrollHeight; }
+
+/* ── Custom modal + toast (replaces native confirm/alert/prompt) ── */
+function showToast(msg, kind){
+  const wrap=$("toast-wrap");
+  const t=document.createElement("div");
+  t.className="toast "+(kind||"ok");
+  const ico = kind==="err"
+    ? '<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="3" fill="none"/><path d="M22 22l20 22M42 22L22 44" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>'
+    : '<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="3" fill="none"/><path d="M20 33l8 8 16-18" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+  t.innerHTML=ico+"<span>"+esc(msg)+"</span>";
+  wrap.appendChild(t);
+  requestAnimationFrame(()=>t.classList.add("show"));
+  setTimeout(()=>{ t.classList.remove("show"); setTimeout(()=>t.remove(),300); }, 3200);
+}
+function showConfirmModal(opts){
+  return new Promise(resolve=>{
+    const back=$("modal-backdrop"), modal=$("modal");
+    const ico=$("mIco"), title=$("mTitle"), body=$("mBody");
+    const btnOk=$("mOk"), btnCancel=$("mCancel");
+    modal.classList.toggle("danger", opts.danger);
+    ico.innerHTML = opts.danger
+      ? '<svg viewBox="0 0 64 64" fill="none"><path d="M16 14h32l4 6v28a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V20z" stroke="currentColor" stroke-width="3" stroke-linejoin="round" fill="none"/><path d="M28 30v14M36 30v14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>'
+      : '<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="3" fill="none"/><path d="M24 33l7 7 14-16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+    title.textContent = opts.title || "دڵنیایی";
+    body.innerHTML = opts.body || "";
+    btnOk.textContent = opts.okText || "بەڵێ";
+    btnOk.className = "m-btn " + (opts.danger ? "danger" : "primary");
+    btnCancel.textContent = "پاشگەزبوونەوە";
+    const onKey=e=>{ if(e.key==="Escape"){ done(false); } };
+    function done(v){
+      back.classList.remove("show");
+      document.removeEventListener("keydown",onKey);
+      btnOk.onclick=null; btnCancel.onclick=null; back.onclick=null;
+      resolve(v);
+    }
+    btnOk.onclick=()=>done(true);
+    btnCancel.onclick=()=>done(false);
+    back.onclick=e=>{ if(e.target===back) done(false); };
+    document.addEventListener("keydown",onKey);
+    back.classList.add("show");
+    btnOk.focus();
+  });
+}
+
 function setStatus(msg,err){
   const el=$("statusMsg"); el.textContent=msg||"";
   el.classList.toggle("err",!!err);
+  if(err && msg) showToast(msg,"err");
 }
 async function copyText(text,btn){
   try{ await navigator.clipboard.writeText(text); }
@@ -1161,7 +1254,10 @@ async function refreshSessions(){
     b.addEventListener("click",e=>{
       e.stopPropagation();
       const sid=b.dataset.del;
-      if(!confirm("تەنها جلسةکە "+sid+" بسڕیتەوە؟\nتوڵ و شتەکانی تر وەک خۆیان دەمێنن و نەسڕێنەوە.")) return;
+      const ok1=await showConfirmModal({danger:true,title:"سڕینەوەی سێشن",
+        body:"تەنها سێشنی <b>("+esc(sid)+")</b> بسڕدرێتەوە؟<br>تووڵ و پرۆسەکانی تر وەک خۆیان دەمێننەوە و ناسڕێنەوە.",
+        okText:"سڕینەوە"});
+      if(!ok1) return;
       deleteSession(sid);
     });
   });
@@ -1213,7 +1309,10 @@ $("sendBtn").addEventListener("click",run);
 /* ── STOP ── */
 $("stopBtn").addEventListener("click",async()=>{
   if(!activeSid){ setStatus("هیچ sessionێک چالاک نییە",true); return; }
-  if(!confirm("دەتەوێت sessionی "+activeSid+" بوەستێنیت؟\n(چەند sessionێکی تر ئەگەر هەبن، بەردەوام دەبن)")) return;
+  const ok2=await showConfirmModal({danger:true,title:"وەستاندنی سێشن",
+    body:"دەتەوێت سێشنی <b>("+esc(activeSid)+")</b> بوەستێنیت؟<br>(چەند سێشنێکی تر ئەگەر هەبن، بەردەوام دەبن)",
+    okText:"بوەستێنە"});
+  if(!ok2) return;
   $("stopBtn").disabled=true;
   try{
     await fetch("/terminal/api/sessions/"+activeSid+"/stop",{method:"POST"});
@@ -1328,7 +1427,10 @@ async function handleFileAct(act,name){
       else setStatus("load سەرکەوتوو نەبوو",true);
     }catch(e){ setStatus("Error loading file",true); }
   } else if(act==="del"){
-    if(!confirm("دەتەوێت "+name+" بسڕیتەوە؟")) return;
+    const ok3=await showConfirmModal({danger:true,title:"سڕینەوەی فایل",
+      body:"دڵنیایت دەتەوێت فایلی <b>("+esc(name)+")</b> بسڕیتەوە؟",
+      okText:"سڕینەوە"});
+    if(!ok3) return;
     try{
       const r=await fetch("/terminal/api/delete-file",{method:"POST",
         headers:{"Content-Type":"application/json"}, body:JSON.stringify({name})});
@@ -1413,6 +1515,20 @@ async function init(){
 init();
 startStats();
 </script>
+
+<div id="modal-backdrop">
+  <div id="modal" role="dialog" aria-modal="true">
+    <div class="m-ico" id="mIco"></div>
+    <div class="m-title" id="mTitle"></div>
+    <div class="m-body" id="mBody"></div>
+    <div class="m-btns">
+      <button class="m-btn" id="mCancel" type="button">پاشگەزبوونەوە</button>
+      <button class="m-btn primary" id="mOk" type="button">بەڵێ</button>
+    </div>
+  </div>
+</div>
+<div id="toast-wrap"></div>
+
 </body>
 </html>
 """
