@@ -585,21 +585,20 @@ HTML = r"""<!DOCTYPE html>
     box-shadow:0 0 10px rgba(0,255,65,.2);}
   button.ui.pri:hover{background:rgba(0,255,65,.28);box-shadow:0 0 16px rgba(0,255,65,.35);}
 
-  /* ── stats panel (clean & aligned, no overflow) ───────── */
+  /* ── stats panel (clean cards, totals fully visible) ───── */
   .stats-panel{position:relative;z-index:10;flex:0 0 auto;
     border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(0,255,65,.07),rgba(0,255,65,.02));
     padding:7px 10px;display:flex;gap:8px;align-items:stretch;overflow-x:auto;
     -webkit-overflow-scrolling:touch;}
-  .stat-item{display:flex;flex-direction:column;gap:4px;flex:1 0 118px;min-width:0;
-    padding:6px 10px;border-radius:7px;background:rgba(0,0,0,.34);border:1px solid var(--line2);
-    overflow:hidden;}
-  .stat-top{display:flex;align-items:center;gap:6px;}
+  .stat-item{display:flex;flex-direction:column;gap:4px;flex:1 1 0;min-width:88px;max-width:200px;
+    padding:6px 9px;border-radius:8px;background:rgba(0,0,0,.36);border:1px solid var(--line2);}
+  .stat-top{display:flex;align-items:center;gap:5px;min-width:0;}
   .stat-item svg{width:14px;height:14px;flex:0 0 auto;}
-  .stat-item .label{color:var(--g2);font-size:9.5px;font-weight:700;letter-spacing:1.2px;opacity:.85;
-    text-transform:uppercase;white-space:nowrap;}
+  .stat-item .label{color:var(--g2);font-size:9.5px;font-weight:700;letter-spacing:1px;opacity:.85;
+    text-transform:uppercase;white-space:nowrap;flex:0 0 auto;}
   .stat-item .val{color:var(--g);font-weight:800;font-size:11.5px;text-shadow:0 0 6px rgba(0,255,65,.55);
     font-variant-numeric:tabular-nums;margin-left:auto;white-space:nowrap;letter-spacing:.2px;
-    max-width:62%;overflow:hidden;text-overflow:ellipsis;}
+    flex:0 0 auto;}
   .bar-wrap{width:100%;height:5px;background:rgba(0,255,65,.1);border-radius:3px;
     overflow:hidden;flex:0 0 auto;}
   .bar-fill{height:100%;background:linear-gradient(90deg,var(--g2),var(--g));
@@ -804,7 +803,12 @@ HTML = r"""<!DOCTYPE html>
     75%{clip-path:inset(10% 0 70% 0);transform:translate(1px,0)}}
 
   @media(max-width:600px){pre.out{font-size:12px;}.code-area{font-size:12px;}
-    .stats-panel{gap:10px;font-size:9.5px;}.bar-wrap{width:36px;}}
+    .stats-panel{gap:6px;padding:6px 8px;}
+    .stat-item{padding:5px 8px;min-width:78px;}
+    .stat-item .label{font-size:9px;}
+    .stat-item .val{font-size:10.5px;}
+    .stat-item svg{width:12px;height:12px;}
+    .bar-wrap{height:4px;}}
 </style>
 </head>
 <body>
@@ -992,11 +996,11 @@ function updateStats(s){
     setBar("bar-cpu",s.cpu,s.cpu>70,s.cpu>90);
   }
   if(s.ram_pct!==undefined){
-    $("val-ram").textContent=s.ram_used_gb+"/"+Math.round(s.ram_total_gb)+"G";
+    $("val-ram").textContent=s.ram_used_gb+"G/"+Math.round(s.ram_total_gb)+"G";
     setBar("bar-ram",s.ram_pct,s.ram_pct>70,s.ram_pct>90);
   }
   if(s.disk_pct!==undefined){
-    $("val-disk").textContent=s.disk_used_gb+"/"+Math.round(s.disk_total_gb)+"G";
+    $("val-disk").textContent=s.disk_used_gb+"G/"+Math.round(s.disk_total_gb)+"G";
     setBar("bar-disk",s.disk_pct,s.disk_pct>70,s.disk_pct>90);
   }
   if(s.uptime!==undefined){
