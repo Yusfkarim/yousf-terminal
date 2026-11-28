@@ -1251,7 +1251,7 @@ async function refreshSessions(){
     });
   });
   bar.querySelectorAll(".sess-x").forEach(b=>{
-    b.addEventListener("click",e=>{
+    b.addEventListener("click",async e=>{
       e.stopPropagation();
       const sid=b.dataset.del;
       const ok1=await showConfirmModal({danger:true,title:"سڕینەوەی سێشن",
