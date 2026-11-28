@@ -160,6 +160,15 @@ class TerminalSession:
                            capture_output=True, timeout=3)
         except Exception:
             pass
+        # Kill any stale pipe-pane "cat >> raw.log" process from a previous
+        # session that survived kill-session. If left alive it keeps appending
+        # to raw.log and, combined with the truncation below, causes output to
+        # be re-emitted (duplicated) on the next command.
+        try:
+            subprocess.run(['pkill', '-f', 'cat >> ' + self.raw_path],
+                           capture_output=True, timeout=3)
+        except Exception:
+            pass
         open(self.raw_path, 'w').close()
         open(self.events_path, 'w').close()
         self._offset = 0
@@ -252,10 +261,18 @@ class TerminalSession:
         self._meta['lastCommand'] = cmd
         self._save_meta()
         try:
-            subprocess.run([TMUX, 'send-keys', '-t', self.name, '-l', cmd],
-                           capture_output=True, timeout=3)
-            subprocess.run([TMUX, 'send-keys', '-t', self.name, 'Enter'],
-                           capture_output=True, timeout=3)
+            # Auto-restart the tmux session if it is gone (stopped / killed / VM
+            # reboot) so commands are never silently sent into a dead session.
+            if not self.is_running():
+                self._create_tmux()
+            r1 = subprocess.run([TMUX, 'send-keys', '-t', self.name, '-l', cmd],
+                                capture_output=True, timeout=3)
+            if r1.returncode != 0:
+                return False
+            r2 = subprocess.run([TMUX, 'send-keys', '-t', self.name, 'Enter'],
+                                capture_output=True, timeout=3)
+            if r2.returncode != 0:
+                return False
             return True
         except Exception:
             return False
