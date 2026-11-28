@@ -585,20 +585,20 @@ HTML = r"""<!DOCTYPE html>
     box-shadow:0 0 10px rgba(0,255,65,.2);}
   button.ui.pri:hover{background:rgba(0,255,65,.28);box-shadow:0 0 16px rgba(0,255,65,.35);}
 
-  /* ── stats panel (clean cards, totals fully visible) ───── */
+  /* ── stats panel (stacked: label line, value line, bar) ── */
   .stats-panel{position:relative;z-index:10;flex:0 0 auto;
     border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(0,255,65,.07),rgba(0,255,65,.02));
     padding:7px 10px;display:flex;gap:8px;align-items:stretch;overflow-x:auto;
     -webkit-overflow-scrolling:touch;}
-  .stat-item{display:flex;flex-direction:column;gap:4px;flex:1 1 0;min-width:88px;max-width:200px;
+  .stat-item{display:flex;flex-direction:column;gap:3px;flex:1 1 0;min-width:84px;max-width:180px;
     padding:6px 9px;border-radius:8px;background:rgba(0,0,0,.36);border:1px solid var(--line2);}
-  .stat-top{display:flex;align-items:center;gap:5px;min-width:0;}
-  .stat-item svg{width:14px;height:14px;flex:0 0 auto;}
+  .stat-head{display:flex;align-items:center;gap:5px;}
+  .stat-item svg{width:13px;height:13px;flex:0 0 auto;}
   .stat-item .label{color:var(--g2);font-size:9.5px;font-weight:700;letter-spacing:1px;opacity:.85;
-    text-transform:uppercase;white-space:nowrap;flex:0 0 auto;}
-  .stat-item .val{color:var(--g);font-weight:800;font-size:11.5px;text-shadow:0 0 6px rgba(0,255,65,.55);
-    font-variant-numeric:tabular-nums;margin-left:auto;white-space:nowrap;letter-spacing:.2px;
-    flex:0 0 auto;}
+    text-transform:uppercase;white-space:nowrap;}
+  .stat-item .val{color:var(--g);font-weight:800;font-size:11px;text-shadow:0 0 6px rgba(0,255,65,.55);
+    font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:.2px;
+    padding-left:18px;}
   .bar-wrap{width:100%;height:5px;background:rgba(0,255,65,.1);border-radius:3px;
     overflow:hidden;flex:0 0 auto;}
   .bar-fill{height:100%;background:linear-gradient(90deg,var(--g2),var(--g));
@@ -631,13 +631,14 @@ HTML = r"""<!DOCTYPE html>
     flex:none;box-shadow:0 0 6px var(--g);animation:pulse 2s ease-in-out infinite;}
   .sess-chip.off .sd{background:#555;box-shadow:none;animation:none;}
   .sess-chip.off{color:#555;}
-  .sess-x{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;
-    border-radius:50%;border:none;background:rgba(255,59,59,.15);color:var(--err);
-    cursor:pointer;flex:none;padding:0;transition:.15s;margin-left:1px;
+  .sess-x{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;
+    border-radius:50%;border:1px solid rgba(255,59,59,.4);background:rgba(255,59,59,.12);color:var(--err);
+    cursor:pointer;flex:none;padding:0;transition:.15s;margin-left:2px;
     -webkit-appearance:none;appearance:none;}
-  .sess-x svg{width:8px;height:8px;display:block;}
-  .sess-x:hover{background:rgba(255,59,59,.4);box-shadow:0 0 8px rgba(255,59,59,.5);}
-  .sess-x::-webkit-scrollbar{display:none}
+  .sess-x svg{width:10px;height:10px;display:block;}
+  .sess-x:hover{background:rgba(255,59,59,.4);border-color:var(--err);
+    box-shadow:0 0 10px rgba(255,59,59,.6);transform:scale(1.12);}
+  .sess-x:active{transform:scale(.92)}
   .sess-new{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;
     border:1px dashed rgba(0,255,65,.4);color:var(--g2);font-size:11px;cursor:pointer;
     background:transparent;font-family:inherit;white-space:nowrap;transition:.2s;}
@@ -679,9 +680,19 @@ HTML = r"""<!DOCTYPE html>
   pre.out.running::after{content:"▋";display:inline-block;color:var(--g);margin-left:1px;
     animation:tcursor .8s steps(2) infinite;text-shadow:0 0 8px var(--g);}
   @keyframes tcursor{0%,50%{opacity:1}50.01%,100%{opacity:0}}
-  .empty-note{font-size:12px;color:var(--g2);opacity:.5;padding:20px 0;text-align:center;
-    animation:fadeIn .5s;}
-  @keyframes fadeIn{from{opacity:0}to{opacity:.5}}
+  .empty-note{display:flex;flex-direction:column;align-items:center;gap:12px;
+    padding:42px 16px;text-align:center;animation:fadeIn .5s;}
+  .empty-note .eico{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;
+    background:rgba(0,255,65,.06);border:1px solid rgba(0,255,65,.3);
+    box-shadow:0 0 24px rgba(0,255,65,.15),inset 0 0 16px rgba(0,255,65,.06);
+    animation:epulse 2.5s ease-in-out infinite;}
+  @keyframes epulse{0%,100%{box-shadow:0 0 24px rgba(0,255,65,.15),inset 0 0 16px rgba(0,255,65,.06)}
+    50%{box-shadow:0 0 36px rgba(0,255,65,.35),inset 0 0 20px rgba(0,255,65,.1)}}
+  .empty-note .eico svg{width:30px;height:30px;}
+  .empty-note .etxt{font-size:13px;color:var(--g);font-weight:700;letter-spacing:.5px;
+    text-shadow:0 0 8px rgba(0,255,65,.5);}
+  .empty-note .esub{font-size:11px;color:var(--g2);opacity:.7;margin-top:-4px;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 
   /* ── footer ──────────────────────────────────────────────────── */
   footer{position:relative;z-index:10;flex:0 0 auto;border-top:1px solid var(--line);
@@ -834,35 +845,35 @@ HTML = r"""<!DOCTYPE html>
 <!-- real-time system stats -->
 <div class="stats-panel" id="statsPanel">
   <div class="stat-item">
-    <div class="stat-top">
+    <div class="stat-head">
       <svg viewBox="0 0 64 64" fill="none"><rect x="10" y="12" width="44" height="30" rx="3" stroke="#00ff41" stroke-width="3" fill="none"/><rect x="26" y="28" width="12" height="8" fill="#00ff41" fill-opacity="0.3" stroke="#00ff41" stroke-width="1.5"/></svg>
       <span class="label">CPU</span>
-      <span class="val" id="val-cpu">0%</span>
     </div>
+    <span class="val" id="val-cpu">0%</span>
     <div class="bar-wrap"><div class="bar-fill" id="bar-cpu" style="width:0%"></div></div>
   </div>
   <div class="stat-item">
-    <div class="stat-top">
+    <div class="stat-head">
       <svg viewBox="0 0 64 64" fill="none"><rect x="12" y="14" width="40" height="26" rx="3" stroke="#00ff41" stroke-width="3" fill="none"/><rect x="16" y="18" width="32" height="7" rx="1" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/><rect x="16" y="27" width="32" height="7" rx="1" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/></svg>
       <span class="label">RAM</span>
-      <span class="val" id="val-ram">0/0 GB</span>
     </div>
+    <span class="val" id="val-ram">0/0 GB</span>
     <div class="bar-wrap"><div class="bar-fill" id="bar-ram" style="width:0%"></div></div>
   </div>
   <div class="stat-item">
-    <div class="stat-top">
+    <div class="stat-head">
       <svg viewBox="0 0 64 64" fill="none"><ellipse cx="32" cy="32" rx="22" ry="8" stroke="#00ff41" stroke-width="3" fill="none"/><ellipse cx="32" cy="32" rx="11" ry="4" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/></svg>
       <span class="label">DISK</span>
-      <span class="val" id="val-disk">0/0 GB</span>
     </div>
+    <span class="val" id="val-disk">0/0 GB</span>
     <div class="bar-wrap"><div class="bar-fill" id="bar-disk" style="width:0%"></div></div>
   </div>
   <div class="stat-item">
-    <div class="stat-top">
+    <div class="stat-head">
       <svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="22" stroke="#00ff41" stroke-width="3" fill="none"/><path d="M32 14a18 18 0 0 1 18 18" stroke="#00ff41" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
       <span class="label">UP</span>
-      <span class="val" id="val-uptime">0s</span>
     </div>
+    <span class="val" id="val-uptime">0s</span>
   </div>
 </div>
 
@@ -871,7 +882,11 @@ HTML = r"""<!DOCTYPE html>
 
 <main id="main">
   <div class="view" id="termView">
-    <div class="empty-note" id="termEmpty">تەرمیناڵ ئامادەیە — commandێک بنووسە و RUN بکە ↗</div>
+    <div class="empty-note" id="termEmpty">
+      <span class="eico"><svg viewBox="0 0 64 64" fill="none"><rect x="11" y="13" width="42" height="30" rx="5" stroke="#00ff41" stroke-width="3" fill="none"/><path d="M17 25 L25 25 M25 25 L21 31 M25 25 L29 31" stroke="#00ff41" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/><rect x="15" y="47" width="34" height="9" rx="2.5" stroke="#00ff41" stroke-width="2.5" fill="none"/></svg></span>
+      <span class="etxt">تەرمیناڵ ئامادەیە</span>
+      <span class="esub">commandێک بنووسە و RUN بکە ↗</span>
+    </div>
   </div>
   <div class="view" id="filesView" hidden>
     <div class="sect-title">⬆ ئەپڵۆدکردنی فایل</div>
@@ -886,7 +901,11 @@ HTML = r"""<!DOCTYPE html>
 
     <div class="sect-title">فایلەکان</div>
     <div id="fileList"></div>
-    <div class="empty-note" id="fileEmpty">هێشتا فایلێک نییە — لە سەرەوە ئەپڵۆد بکە یان لە خوارەوە نووسە.</div>
+    <div class="empty-note" id="fileEmpty">
+      <span class="eico"><svg viewBox="0 0 64 64" fill="none"><path d="M14 12h24l12 12v30H14z" stroke="#00ff41" stroke-width="3" stroke-linejoin="round" fill="none"/><path d="M38 12v12h12" stroke="#00ff41" stroke-width="3" stroke-linejoin="round" fill="none"/></svg></span>
+      <span class="etxt">هێشتا فایلێک نییە</span>
+      <span class="esub">لە سەرەوە ئەپڵۆد بکە یان لە خوارەوە نووسە</span>
+    </div>
 
     <div class="sect-title">دەستکاری / پەیستکردن و ڕەن</div>
     <div class="editor-bar">
@@ -1020,7 +1039,11 @@ function startStats(){
 
 /* ── blocks ── */
 function clearTermDisplay(){
-  $("termView").innerHTML='<div class="empty-note" id="termEmpty">தرمیناڵ ئامادەیە — commandێک بنووسە و RUN بکە ↗</div>';
+  $("termView").innerHTML=`<div class="empty-note" id="termEmpty">
+      <span class="eico"><svg viewBox="0 0 64 64" fill="none"><rect x="11" y="13" width="42" height="30" rx="5" stroke="#00ff41" stroke-width="3" fill="none"/><path d="M17 25 L25 25 M25 25 L21 31 M25 25 L29 31" stroke="#00ff41" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/><rect x="15" y="47" width="34" height="9" rx="2.5" stroke="#00ff41" stroke-width="2.5" fill="none"/></svg></span>
+      <span class="etxt">تەرمیناڵ ئامادەیە</span>
+      <span class="esub">commandێک بنووسە و RUN بکە ↗</span>
+    </div>`;
   current=null;
 }
 function newBlock(cmd){
