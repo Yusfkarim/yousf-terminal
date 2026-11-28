@@ -1,0 +1,3 @@
+FROM registry.fly.io/yusf:deployment-01M7RJHDGHGNHD04KMSP2FMVKZ
+RUN groupadd -g 1012 devtools && useradd -u 1010 -m -s /bin/bash -G devtools codeuser && useradd -u 1011 -m -s /bin/bash -G devtools androiduser
+COPY app.py vscode_desktop.py android_desktop.py vscode-start.sh android-start.sh start.sh setup-devtools-runtime.sh /app/

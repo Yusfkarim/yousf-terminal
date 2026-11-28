@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0d10">
+<title>Codex</title>
+<style>
+:root{
+  --bg:#0d0d10; --panel:#141419; --panel2:#1b1b22; --line:#26262f;
+  --fg:#ececf1; --dim:#8e8e99; --accent:#10a37f; --accent2:#7ee787;
+  --warn:#e3b341; --err:#ff7b72; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+     display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);
+       background:var(--panel);flex:0 0 auto;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+header::-webkit-scrollbar{display:none}
+header>*{flex:0 0 auto}
+.app-header{display:flex;flex-direction:column;align-items:stretch;gap:10px;overflow:visible;padding:12px 14px}
+.app-header>*{flex:initial;min-width:0}
+.header-top{display:flex;align-items:center;gap:12px;justify-content:space-between;min-width:0}
+.header-identity{display:flex;align-items:center;gap:8px;min-width:0}
+.header-top #model{width:min(52%, 300px);max-width:none;min-width:0;font-size:13px}
+.header-nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
+.header-nav button{min-width:0;padding:8px 4px;font-size:13px;white-space:nowrap;background:#1b1b22}
+.header-nav button:hover{border-color:#397a69;background:#202b28}
+@media (max-width:390px){.app-header{padding:10px;gap:8px}.header-identity{gap:5px}.header-top #model{width:46%}.header-nav button{font-size:12px;padding:8px 2px}.header-identity .plan{max-width:105px;overflow:hidden;text-overflow:ellipsis}}
+
+.brand{font-weight:700;letter-spacing:.5px;font-size:15px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:0 0 auto}
+.dot.on{background:var(--accent2);box-shadow:0 0 8px var(--accent2)}
+select,button,input,textarea{font:inherit;color:var(--fg);background:var(--panel2);
+  border:1px solid var(--line);border-radius:9px;padding:8px 10px;outline:none}
+select{max-width:30vw}
+button{cursor:pointer}
+button:active{transform:translateY(1px)}
+.spacer{flex:1}
+#log{flex:1;overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:12px;
+     -webkit-overflow-scrolling:touch}
+.msg{border-radius:13px;padding:11px 13px;max-width:100%;word-wrap:break-word;overflow-wrap:anywhere}
+.msg.user{background:#1d2a26;border:1px solid #2a4a40;align-self:flex-end;max-width:92%}
+.msg.bot{background:var(--panel);border:1px solid var(--line)}
+.msg .role{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin-bottom:5px}
+pre{background:#0a0a0d;border:1px solid var(--line);border-radius:9px;padding:10px;overflow-x:auto;
+    font:13px/1.5 var(--mono);margin:8px 0;white-space:pre}
+code{font:13px var(--mono);background:#0a0a0d;padding:1px 5px;border-radius:5px}
+pre code{background:none;padding:0}
+.act{background:#04080a;border:1px solid #16382a;border-radius:10px;
+     padding:8px 10px;font:12px/1.6 var(--mono);color:#9fb8a8;direction:ltr;text-align:left;
+     white-space:pre-wrap;word-break:break-word;margin:6px 0}
+.act.err{border-left-color:var(--err);color:#ffb4ae}
+.act.warn{border-left-color:var(--warn)}
+.meta{font-size:11px;color:var(--dim);margin-top:6px}
+.pill{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:99px;
+      padding:1px 8px;font-size:11px;color:var(--dim);margin-right:6px}
+footer{flex:0 0 auto;border-top:1px solid var(--line);background:var(--panel);padding:9px 10px;
+       padding-bottom:calc(9px + env(safe-area-inset-bottom))}
+.row{display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;resize:none;max-height:180px;min-height:44px;border-radius:11px}
+#send{background:var(--accent);color:#04231c;border:none;font-weight:700;padding:0 18px;height:44px}
+#stop{background:#3a1f22;color:#ffb4ae;border:1px solid #5c2b30;padding:0 14px;height:44px;display:none}
+.tools{display:flex;gap:8px;margin-top:8px;overflow-x:auto;scrollbar-width:none;align-items:center}
+.tools::-webkit-scrollbar{display:none}
+.tools>*{flex:0 0 auto}
+.tools select,.tools button{font-size:12px;padding:6px 9px;white-space:nowrap}
+#cwdLabel{white-space:nowrap;max-width:40vw;overflow:hidden;text-overflow:ellipsis}
+#drawer{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:40}
+#drawer.open{display:block}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:12%;background:var(--panel);
+       border-top:1px solid var(--line);border-radius:16px 16px 0 0;display:flex;flex-direction:column}
+.sheet header{border-radius:16px 16px 0 0}
+.sheetbody{flex:1;overflow-y:auto;padding:10px 12px}
+.item{display:flex;justify-content:space-between;gap:10px;padding:9px 10px;border-radius:9px;
+      background:var(--panel2);margin-bottom:6px;border:1px solid var(--line);font-size:13px}
+.item.click{cursor:pointer}
+.item.click:active{background:#26262f}
+.item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .mt{color:var(--dim);font-size:11px;white-space:nowrap}
+.mono{font-family:var(--mono);font-size:12px;color:var(--dim);word-break:break-all}
+.sand{border:1px solid var(--line);border-radius:99px;padding:3px 9px;white-space:nowrap}
+.sand.ws{color:var(--accent2);border-color:#245c46}
+.sand.ro{color:#9fb4ff;border-color:#2c3a5e}
+.sand.full{color:var(--warn);border-color:#5a4a1e}
+.plan{font-size:11px;border:1px solid var(--line);border-radius:99px;padding:1px 8px;
+      color:var(--dim);white-space:nowrap}
+.plan.pro{color:#0b2e1f;background:var(--accent2);border-color:var(--accent2);font-weight:700}
+.plan.limited{color:var(--err);border-color:#5c2b30}
+.plan.ok{color:var(--accent2);border-color:#245c46}
+.plan-bar{height:3px;background:#26262f;border-radius:2px;overflow:hidden;margin-top:2px}
+.plan-bar i{display:block;height:100%;background:var(--accent2)}
+.notice{background:#2a2416;border:1px solid #5a4a1e;color:var(--warn);border-radius:9px;
+        padding:8px 11px;font-size:13px;margin-bottom:4px}
+.hint{color:var(--dim);font-size:12px;padding:6px 2px}
+.acct{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--panel2);
+      border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:7px}
+.acct b{font-size:14px}
+.acct-sub{display:block;color:var(--dim);font-size:11px;margin-top:2px}
+.acct-r{text-align:right}
+.btn{display:block;background:var(--accent);color:#04231c;text-decoration:none;font-weight:700;
+     text-align:center;padding:11px;border-radius:11px;margin:10px 0}
+.code{letter-spacing:4px;font-family:var(--mono)}
+.code.big{font-size:28px;text-align:center;margin:14px 0;padding:12px;
+     background:#0a0a0d;border:1px solid var(--line);border-radius:11px}
+button.mini{font-size:11px;padding:3px 8px;margin-left:6px;border-radius:7px}
+
+/* Session history: mobile-first cards with explicit, reversible UI actions. */
+.history-intro{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 2px 15px}
+.history-intro h2{font-size:19px;letter-spacing:-.3px;margin:0;color:var(--fg)}
+.history-intro p{font-size:12px;color:var(--dim);margin:3px 0 0}
+.history-count{font-size:12px;color:var(--accent2);border:1px solid #285344;background:#152820;padding:4px 10px;border-radius:99px;white-space:nowrap}
+.history-search{width:100%;min-height:43px;background:#101217;border-color:#30333c;margin-bottom:13px}
+.history-list{display:grid;gap:10px;padding-bottom:16px}
+.history-card{background:linear-gradient(145deg,#1b1c23,#16171d);border:1px solid #30323b;border-radius:15px;padding:13px;min-width:0}
+.history-card.active{border-color:#35765e;box-shadow:inset 0 0 0 1px #285344}
+.history-open{display:block;text-align:left;width:100%;padding:0;border:0;background:transparent;min-width:0}
+.history-title{font-weight:700;font-size:15px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;color:var(--fg)}
+.history-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#a6a8b2;font-size:12px;margin-top:5px;line-height:1.55;overflow-wrap:anywhere}
+.history-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;color:#9b9eaa;font-size:11px}
+.history-meta span{background:#111318;border:1px solid #30323b;border-radius:7px;padding:3px 7px;overflow-wrap:anywhere}
+.history-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:11px;padding-top:10px;border-top:1px solid #2b2d35}
+.history-actions button,.history-edit button,.history-confirm button{font-size:12px;padding:7px 10px;min-height:36px}
+.history-actions .danger,.history-confirm .danger{color:#ffb4ae;border-color:#5c3036;background:#302024}
+.history-edit,.history-confirm{margin-top:10px;padding:11px;background:#101217;border:1px solid #343842;border-radius:11px}
+.history-edit input{width:100%;margin-bottom:8px;min-height:42px}
+.history-buttons{display:flex;justify-content:flex-end;gap:7px}.history-buttons .primary{background:var(--accent);color:#05241b;font-weight:700}
+.history-empty{text-align:center;padding:32px 15px;color:var(--dim);border:1px dashed #343740;border-radius:14px}
+.history-error{margin:8px 0;color:var(--err);font-size:12px}
+
+/* shared hacker typography for rendered markdown */
+:root{--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+.md{display:flex;flex-direction:column;overflow-wrap:anywhere}
+.md p{margin:4px 0;line-height:1.7}
+.md h1,.md h2,.md h3,.md h4{margin:10px 0 4px;line-height:1.35;font-weight:700}
+.md h1{font-size:17px}.md h2{font-size:16px}.md h3{font-size:15px}.md h4{font-size:14px}
+.md h1,.md h2{border-bottom:1px solid var(--line);padding-bottom:4px}
+.md ul,.md ol{margin:4px 0;padding-inline-start:22px}
+.md li{margin:2px 0;line-height:1.65}
+.md li::marker{color:var(--ok)}
+.md a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.md b{color:#f2f6ff}
+.md blockquote{margin:6px 0;padding:6px 12px;border-inline-start:3px solid var(--ok);background:#0c130e;border-radius:0 8px 8px 0;color:#b6c4ba}
+.md hr{border:none;border-top:1px solid var(--line);margin:10px 0}
+.md code{font:12px/1.5 var(--mono);color:#7ee787;background:#0b1510;border:1px solid #1c3527;padding:1px 5px;border-radius:5px}
+.cb{margin:8px 0;border:1px solid #16382a;border-radius:10px;overflow:hidden;background:#04080a;box-shadow:0 2px 12px #0007}
+.cbh{display:flex;align-items:center;gap:7px;padding:4px 10px;background:#081209;border-bottom:1px solid #16382a;color:#43b479;font:10px/1.7 var(--mono);letter-spacing:1.5px;text-transform:uppercase}
+.cbh::before{content:"";width:7px;height:7px;border-radius:99px;background:#2ea56a;box-shadow:0 0 6px #2ea56a;flex:none}
+.cb pre{margin:0;padding:10px 12px;overflow-x:auto;font:12px/1.6 var(--mono);color:#cfe0d6;white-space:pre}
+.cb pre code{background:none;border:none;padding:0;color:inherit;font:inherit}
+::selection{background:#2ea56a55}
+.msg.user .role{display:inline-flex;align-items:center;gap:6px}
+.rw{background:transparent;border:1px solid var(--line);color:var(--dim);border-radius:8px;font-size:11px;line-height:1.5;padding:0 6px;cursor:pointer}
+.rw:hover{color:var(--fg);border-color:var(--accent)}
+.dots{display:inline-flex;gap:4px;padding:5px 2px}
+.dots i{width:6px;height:6px;border-radius:99px;background:#8b7cff;animation:bp 1s infinite ease-in-out}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes bp{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}
+*::-webkit-scrollbar{width:9px;height:9px}
+*::-webkit-scrollbar-thumb{background:#1d2736;border-radius:9px;border:2px solid var(--bg)}
+*::-webkit-scrollbar-track{background:transparent}
+
+</style>
+</head>
+<body>
+<header class="app-header">
+  <div class="header-top">
+    <div class="header-identity"><span class="dot" id="dot"></span><span class="brand">Codex</span><span id="plan" class="plan">not signed in</span></div>
+    <select id="model" aria-label="Model"></select>
+  </div>
+  <nav class="header-nav" aria-label="Codex sections">
+    <button id="files">Files</button><button id="sess">History</button>
+    <button id="skills">Skills</button><button id="provs">LLM</button><button id="accts">Accounts</button><button id="sysBtn">System</button><button id="langBtn" style="font-family:var(--mono);font-size:11px">EN</button>
+  </nav>
+</header>
+
+<div id="log"></div>
+
+<footer>
+  <div class="row">
+    <textarea id="prompt" rows="1" placeholder="Ask Codex to build something…"></textarea>
+    <button id="stop">Stop</button>
+    <button id="send">Send</button>
+  </div>
+  <div class="tools">
+    <span class="mono" id="cwdLabel">—</span>
+    <span class="mono sand ws" id="sandLabel">workspace-write</span>
+    <button id="pick">Workspace</button>
+    <select id="sandbox">
+      <option value="workspace-write">workspace-write</option>
+      <option value="read-only">read-only</option>
+    </select>
+    <button id="newchat">New</button>
+  </div>
+</footer>
+
+<div id="drawer">
+  <div class="sheet">
+    <header>
+      <span class="brand" id="drawerTitle">Workspace</span>
+      <span class="spacer"></span>
+      <button id="closeDrawer">Close</button>
+    </header>
+    <div class="sheetbody" id="drawerBody"></div>
+  </div>
+</div>
+
+<script>
+const API = "/codex-web/api/";
+const $ = (s) => document.querySelector(s);
+const log = $("#log");
+let cwd = "", currentJob = null, sessionId = null, sessionAccount = null, history = [];
+
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
+
+/* shared markdown renderer — pure string -> html (input must be esc()'d first) */
+function md(text){
+  const F=[];
+  let s=esc(text||"");
+  s=s.replace(/```([\w-]*)[ \t]*\n?([\s\S]*?)(?:```|$)/g,(m,lang,code)=>{F.push({lang:lang||"",code:code.replace(/\n$/,"")});return "\u0000F"+(F.length-1)+"\u0000";});
+  const inline=t=>t
+    .replace(/`([^`\n]+)`/g,"<code>$1</code>")
+    .replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>")
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;!؟،:]|$)/g,"$1<i>$2</i>")
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const out=[];let para=[],list=null,quote=[];
+  const flushP=()=>{if(para.length){out.push('<p dir="auto">'+para.join("<br>")+"</p>");para=[];}};
+  const flushL=()=>{if(list){out.push("<"+list.t+">"+list.items.map(i=>'<li dir="auto">'+i+"</li>").join("")+"</"+list.t+">");list=null;}};
+  const flushQ=()=>{if(quote.length){out.push('<blockquote dir="auto">'+quote.join("<br>")+"</blockquote>");quote=[];}};
+  const flushAll=()=>{flushP();flushL();flushQ();};
+  for(const line of s.split("\n")){
+    let m;
+    if((m=/^\u0000F(\d+)\u0000$/.exec(line.trim()))){flushAll();out.push("\u0000F"+m[1]+"\u0000");continue;}
+    if(!line.trim()){flushAll();continue;}
+    if(/^(-{3,}|\*{3,}|_{3,})$/.test(line.trim())){flushAll();out.push("<hr>");continue;}
+    if((m=/^(#{1,6})\s+(.*)$/.exec(line))){flushAll();const l=Math.min(m[1].length,4);out.push("<h"+l+' dir="auto">'+inline(m[2])+"</h"+l+">");continue;}
+    if((m=/^&gt;\s?(.*)$/.exec(line))){flushP();flushL();quote.push(inline(m[1]));continue;}
+    if((m=/^\s*[-*•]\s+(.*)$/.exec(line))){flushP();flushQ();if(!list||list.t!=="ul"){flushL();list={t:"ul",items:[]};}list.items.push(inline(m[1]));continue;}
+    if((m=/^\s*\d+[.)]\s+(.*)$/.exec(line))){flushP();flushQ();if(!list||list.t!=="ol"){flushL();list={t:"ol",items:[]};}list.items.push(inline(m[1]));continue;}
+    flushL();flushQ();para.push(inline(line));
+  }
+  flushAll();
+  return out.join("").replace(/\u0000F(\d+)\u0000/g,(m,i)=>{const f=F[+i];
+    return '<div class="cb"><div class="cbh"><span>'+esc(f.lang||"shell")+'</span></div><pre dir="ltr"><code>'+f.code+"</code></pre></div>";});
+}
+
+
+function scroll(){log.scrollTop = log.scrollHeight;}
+
+let userTurns = 0;
+function addMsg(role, html, cls){
+  const el = document.createElement("div");
+  el.className = "msg " + role + (cls?" "+cls:"");
+  let rw = "";
+  if(role==="user"){ userTurns += 1;
+    rw = ' <button class="rw" data-turn="'+userTurns+'" title="'+T("rewindTip")+'">↩</button>'; }
+  el.innerHTML = '<div class="role"><span class="who">'+(role==="user"?T("you"):T("botn"))+'</span>'+rw+'</div><div class="body">'+html+'</div>';
+  const rb = el.querySelector(".rw");
+  if(rb) rb.onclick = ()=>rewind(parseInt(rb.dataset.turn,10));
+  log.appendChild(el); scroll();
+  el.query = sel => el.querySelector(sel);
+  el.body = el.querySelector(".body");
+  return el;
+}
+
+function addAct(text, cls){
+  const el = document.createElement("div");
+  el.className = "act"+(cls?" "+cls:"");
+  el.textContent = text;
+  log.appendChild(el); scroll(); return el;
+}
+
+async function api(path, opts){
+  const r = await fetch(API+path, opts);
+  const ct = r.headers.get("content-type")||"";
+  if(!ct.includes("json")) return r.text();
+  const j = await r.json();
+  if(!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+
+function savePrefs(){
+  try{ localStorage.setItem("codex-prefs", JSON.stringify({
+    model:$("#model").value, cwd, sandbox:$("#sandbox").value })); }catch(e){}
+}
+function loadPrefs(){
+  try{ return JSON.parse(localStorage.getItem("codex-prefs")||"{}"); }catch(e){ return {}; }
+}
+function restoreModelPref(){
+  const pf = loadPrefs(); if(!pf.model) return;
+  const sel = $("#model");
+  for(const o of sel.options){ if(o.value === pf.model || o.textContent === pf.model){ sel.value = o.value; return; } }
+}
+
+function saveCurrentSession(){
+  try { if(sessionId && sessionAccount) localStorage.setItem("codex-current-session", JSON.stringify({id:sessionId, account:sessionAccount, cwd})); } catch(e) {}
+}
+function clearCurrentSession(){ try { localStorage.removeItem("codex-current-session"); } catch(e) {} }
+function renderMessages(msgs){
+  log.innerHTML = ""; userTurns = 0;
+  for(const m of (msgs || [])){
+    addMsg(m.role === "user" ? "user" : "bot", '<div class="md">'+md(m.text||"")+"</div>");
+    if(m.role !== "user" && (m.model || m.account)){
+      const el = log.lastElementChild;
+      el.querySelector(".body").insertAdjacentHTML("beforeend",
+        '<div class="meta"><span class="pill">\u2699 '+esc(m.model||"")+"</span>"+
+        (m.account?'<span class="pill">\ud83d\udc64 '+esc(m.account)+"</span>":"")+"</div>");
+    }
+  }
+}
+async function openSavedSession(id, account, fallbackCwd){
+  const session = await api("session?id="+encodeURIComponent(id)+"&account="+encodeURIComponent(account));
+  sessionId = session.id; sessionAccount = session.account;
+  cwd = session.cwd || fallbackCwd || cwd;
+  $("#cwdLabel").textContent = cwd;
+  log.innerHTML = ""; userTurns = 0;
+  renderMessages(session.messages || []);
+  if(!(session.messages || []).length) addAct(T("noMsgs"));
+  saveCurrentSession();
+}
+
+async function boot(){
+  const prefs = loadPrefs();
+  try{
+    const m = await api("models");
+    $("#model").innerHTML = m.models.map(x=>`<option>${esc(x)}</option>`).join(""); loadProvOptions(); applyLang();
+    if(prefs.model && m.models.includes(prefs.model)) $("#model").value = prefs.model;
+    restoreModelPref();
+    if(prefs.sandbox) $("#sandbox").value = prefs.sandbox;
+    cwd = prefs.cwd || m.cwd;
+    $("#cwdLabel").textContent = cwd;
+    paintSandbox();
+    try {
+      const saved = JSON.parse(localStorage.getItem("codex-current-session") || "null");
+      if(saved && saved.id && saved.account) await openSavedSession(saved.id, saved.account, saved.cwd);
+    } catch(e) { addAct("Could not restore the last session: " + e.message, "err"); }
+  }catch(e){ addAct("init error: "+e.message,"err"); }
+  setStatus(false);
+  refreshPlan();
+  setInterval(refreshPlan, 60000);
+}
+
+async function refreshPlan(){
+  try{
+    const l = await api("limits");
+    if(l.error){ return; }
+    const w = l.windows && (l.windows.primary_window || l.windows.secondary_window);
+    const chip = $("#plan");
+    chip.textContent = (l.plan || "signed in") + (w && w.used_percent != null ? " · " + w.used_percent + "%" : "");
+    chip.className = "plan " + (l.limit_reached ? "limited" : (l.plan === "pro" ? "pro" : "ok"));
+    chip.dataset.auth = "1";
+    chip.title = w ? ("window " + Math.round((w.window_seconds||0)/3600) + "h · resets " +
+      new Date((w.resets_at||0)*1000).toUTCString()) : "";
+  }catch(e){}
+}
+
+function paintSandbox(){
+  const s = $("#sandbox").value;
+  const label = $("#sandLabel");
+  label.textContent = s;
+  label.className = "mono sand " + (s==="danger-full-access"?"full":(s==="read-only"?"ro":"ws"));
+}
+
+function setStatus(on){ $("#dot").className = "dot"+(on?" on":""); }
+
+const I18N={
+ku:{files:"فایلەکان",history:"مێژوو",skills:"سکیلەکان",accts:"ئەکاونتەکان",send:"ناردن",stop:"وەستان",
+ph:"پرسیارێک بنووسە…",fetch:"ڕاکێشانی مۆدێلەکان",addprov:"زیادکردنی پرۆڤایدەر",test:"تێست",
+remove:"سڕینەوە",addkey:"+ کلیل",keyok:"تەندروست",parked:"پارککراو",dead:"مردوو بەیەکجاری",revive:"زیندووکردنەوە",
+resets:"تازە دەبێتەوە",queued:"لە ڕیزدایە",quotaLeft:"ماوە",quotaUnknown:"سنور نەزانراوە",
+onlimitDel:"لە سنوردا: سڕینی کلیل",onlimitWait:"لە سنوردا: چاوەڕێی تازەبوونەوە",
+switchDel:"بگۆڕە بۆ: سڕینی کلیل",switchWait:"بگۆڕە بۆ: چاوەڕێی تازەبوونەوە",
+keyph:"کلیلی API (بۆ لۆکاڵ ئێختیاریە)",label:"ناونیشان",models:"مۆدێلەکان",nomodels:"هیچ — ڕایانبکێشە",
+fetching:"ڕادەکێشێت…",modelsGot:"مۆدێل هاتن: ",fetchFail:"شکستی هێنا: ",failed:"شکستی هێنا",
+provTitle:"پرۆڤایدەرەکانی LLM",noProv:"هێشتا هیچ پرۆڤایدەرێک زیاد نەکراوە.",nokeys:"هێشتا کلیل نییە",
+base:"base url — http://127.0.0.1:11434 یان https://api.host/v1",
+provHint:"تەنیا base url و کلیل — دوگمەی مۆدێلەکان هەموو مۆدێلەکان ڕادەکێشێت. کلیلەکان خۆکارانە دەگۆڕێن؛ دیاری بکە کاتێک کلیلێک گەیشتە سنوری خۆی چی ڕووبدات. سنور و کاتی تازەبوونەوە بۆ هەر کلیلێک پیشان دەدرێت؛ ئەگەر زانیاری تازەبوونەوە نەبێت، کلیلەکە مردوو بەیەکجاری دادەنرێت و دەتوانیت زیندووی بکەیتەوە.",
+notsigned:"چوونەژوورەوە نەکراوە",workspace:"شوێنی کار",newchat:"نوێ",close:"داخستن",fileTitle:"فایل",
+acctTitle:"ئەکاونتەکان",acctHint:"ئەکاونتەکان بە دوای یەکدا بەکاردێن: ئەوەی ئێستا خزمەت دەکات هەتا سنورەکەی تەواو دەبێت، پاشان ئەوەی دواتر دەست پێدەکات.",
+addBtn:"زیادکردن",labelPh:"ناونیشان (نموونە: کار)",retry:"دووبارە",
+removeProvQ:"ئەم پرۆڤایدەرە و هەموو کلیلەکانی بسڕدرێنەوە؟",removeKeyQ:"ئەم کلیلە بسڕدرێتەوە؟",
+keyOk:"کلیل تەندروستە: ",keyFail:"کلیل شکستی هێنا: ",provOk:"تەندروست: ",provFail:"شکستی هێنا: ",
+fetchFailed:"ڕاکێشان شکستی هێنا: ",modelsN:" مۆدێل: ",loadingSkills:"سکیلەکان باردەکرێن…",
+phoneHint:"ئەم لینکە لە مۆبایلەکەت بکەرەوە، بە ئەکاونتە نوێیەکە بچۆرە ژوورەوە، پاشان کۆدەکە بنووسە:",
+phoneBtn:"کردنەوەی پەڕەی چوونەژوورەوە",phoneAlt:"ئەگەر پەڕەکە وەری نەگرت، ئەمە بنووسە: ",
+phoneWait:"چاوەڕوانی چوونەژوورەوەت دەکەم …",binary:"فایلی بایناری · ",
+you:"تۆ",botn:"کۆدێکس",sys:"پرۆمپتی سیستەم",sysTitle:"پرۆمپتی سیستەم",
+sysHint:"ئەم دەقە لە AGENTS.md ی شوێنی کاردا دادەنرێت و کۆدێکس لە هەموو کارێکدا دەییخوێنێتەوە. بەتاڵی بکەرەوە و پاشەکەوتی بکە بۆ سڕینەوە.",
+sysSave:"پاشەکەوتکردن",sysSaved:"پاشەکەوت کرا — لەمەودوا لە هەموو ڕانێکدا بەکاردێت",
+rewindTip:"بگەڕێوە بۆ ئەم نامەیە",rewindQ:"بگەڕێیتەوە بۆ نامەی ",
+rewindQ2:"؟\nهەموو چی دوای ئەمە لە چات و لە workspace دەسڕێتەوە.",
+rewound:"گەڕایەوە",readyMsg:"ئامادەیە.",noMsgs:"هێشتا هیچ نامەیەک لەم جلسەیەدا پاشەکەوت نەکراوە.",
+rewinding:"دەگەڕێتەوە…",
+acct:"ئەکاونت",rotated:"ئەکاونتەکە سنوری تەواو بوو",continues:"بێ وەستان کارەکە بەردەوامە لەسەر ئەکاونتی دواتر",
+allParked:"هەموو ئەکاونتەکان سنوریان تەواو بووە — کارەکە ناوەستێت",resetsAt:"تازە دەبێتەوە لە",
+retryIn:"دووبارە هەوڵدەدرێتەوە دوای",secs:"چرکە",attempt:"هەوڵدانی",
+reserveModel:"سنوری مۆدێل — بەردەوامە لەسەر مۆدێلی یەدەگ",
+keyHit:"کلیلی",keyHit2:"سنوری لێگیرا —",keyParked:"پارککراو، کلیلێکی دواتر",keyDeleted:"سڕایەوە، کلیلێکی دواتر",
+keysParked:"هەموو کلیلەکان پارککراون — چاوەڕێی تازەبوونەوە",restarting:"وەڵامەکە لەسەر ئەکاونتی نوێ دووبارە دەستپێدەکات",
+rewindBusy:"چاوەڕوان بە — کارێک لە جێبەجێکردندایە. دوای تەواوبوونی دەتوانیت بگەڕێیتەوە."},
+en:{files:"Files",history:"History",skills:"Skills",accts:"Accounts",send:"Send",stop:"Stop",
+ph:"Ask Codex to build something…",fetch:"Fetch models",addprov:"Add provider",test:"Test",
+remove:"Remove",addkey:"+ key",keyok:"ok",parked:"parked",dead:"dead forever",revive:"Revive",
+resets:"resets",queued:"queued",quotaLeft:"left",quotaUnknown:"limit unknown",
+onlimitDel:"on limit: delete key",onlimitWait:"on limit: wait for reset",
+switchDel:"switch to: delete key",switchWait:"switch to: wait for reset",
+keyph:"api key (optional for local)",label:"label",models:"models",nomodels:"none — fetch them",
+fetching:"fetching…",modelsGot:"models fetched: ",fetchFail:"failed: ",failed:"failed",
+provTitle:"LLM providers",noProv:"No custom providers yet.",nokeys:"no keys yet",
+base:"base url — http://127.0.0.1:11434 or https://api.host/v1",
+provHint:"Base URL + keys only — the models button pulls every model at once. Keys rotate on their own; choose what happens when a key hits its limit. Quota and reset time are shown per key; without reset info the key is marked dead forever and you can revive it.",
+notsigned:"not signed in",workspace:"Workspace",newchat:"New",close:"Close",fileTitle:"File",
+acctTitle:"Account pool",acctHint:"Accounts are used one after another: the current one keeps serving until its quota runs out, then the next one takes over.",
+addBtn:"Add",labelPh:"label (e.g. work)",retry:"Retry",
+removeProvQ:"Remove this provider and all its keys?",removeKeyQ:"Remove this key?",
+keyOk:"key ok: ",keyFail:"key failed: ",provOk:"ok: ",provFail:"failed: ",
+fetchFailed:"fetch failed: ",modelsN:" models: ",loadingSkills:"Loading Codex skills…",
+phoneHint:"Open this link on your phone, sign in with the NEW account, then type the code:",
+phoneBtn:"Open the sign-in page",phoneAlt:"if the page refuses it, type this instead: ",
+phoneWait:"waiting for you to sign in …",binary:"binary file · ",
+you:"you",botn:"codex",sys:"System prompt",sysTitle:"System prompt",
+sysHint:"This text is written into AGENTS.md in the workspace, and Codex reads it on every run. Clear it and save to remove it.",
+sysSave:"Save",sysSaved:"saved — used by every run from now on",
+rewindTip:"Rewind to this message",rewindQ:"Rewind to message ",
+rewindQ2:"?\nEverything after it goes from the chat AND the workspace.",
+rewound:"rewound",readyMsg:"Ready.",noMsgs:"No saved messages in this session yet.",
+rewinding:"rewinding…",
+acct:"account",rotated:"this account hit its usage limit",continues:"the work continues on the next account without stopping",
+allParked:"every account is out of usage — the job keeps running",resetsAt:"resets at",
+retryIn:"retrying in",secs:"s",attempt:"attempt",
+reserveModel:"model limit reached — continuing on the reserve model",
+keyHit:"key ",keyHit2:" hit its limit — ",keyParked:"parked, next key",keyDeleted:"deleted, next key",
+keysParked:"all keys parked — waiting for a reset",restarting:"the answer restarts on the new account",
+rewindBusy:"Hold on — a run is in progress. You can rewind when it finishes."}};
+let LANG=localStorage.getItem("ui-lang")||"ku";
+const T=k=>(I18N[LANG]&&I18N[LANG][k])||I18N.en[k]||k;
+function applyLang(){document.documentElement.dir=LANG==="ku"?"rtl":"ltr";document.documentElement.lang=LANG;
+ $("#files").textContent=T("files");$("#sess").textContent=T("history");$("#skills").textContent=T("skills");
+ $("#accts").textContent=T("accts");$("#send").textContent=T("send");$("#stop").textContent=T("stop");
+ $("#pick").textContent=T("workspace");$("#newchat").textContent=T("newchat");$("#closeDrawer").textContent=T("close");
+ const pl=$("#plan"); if(!pl.dataset.auth) pl.textContent=T("notsigned");
+ $("#sysBtn").textContent=T("sys");
+ $("#prompt").placeholder=T("ph");$("#langBtn").textContent=LANG==="ku"?"EN":"KU";
+ document.querySelectorAll(".msg.user .role .who").forEach(e=>e.textContent=T("you"));
+ document.querySelectorAll(".msg.bot .role .who").forEach(e=>e.textContent=T("botn"));}
+let provList = [];
+async function loadProvOptions(){
+  try{ provList = (await api("providers")).providers || []; }catch(e){ provList = []; }
+  const sel = $("#model"); sel.querySelectorAll("optgroup.prov").forEach(x=>x.remove());
+  if(provList.length){
+    const g = document.createElement("optgroup"); g.className="prov"; g.label="custom / local LLM";
+    provList.forEach(p=>(p.models||[]).forEach(m=>{ const o=document.createElement("option"); o.value="prov:"+p.id+"|"+m; o.textContent=p.label+" · "+m; g.appendChild(o); }));
+    if(g.children.length) sel.appendChild(g);
+  }
+}
+function keyRow(p,k){ const nows=Date.now()/1000; const DEAD=4102444800; const dead=k.until>=DEAD; const parked=!dead&&k.until>nows;
+  const q=k.quota||{}; const quota=(q.remaining!=null?q.remaining+" "+T("quotaLeft")+(q.limit!=null?" / "+q.limit:""):(q.detail&&q.detail.indexOf("no quota")<0?q.detail:T("quotaUnknown")));
+  return '<div style="display:flex;align-items:center;gap:6px;margin-top:5px;font-size:12px"><span class="pill" style="'+(dead?"color:var(--err)":(parked?"":"color:var(--ok)"))+'">'+(dead?T("dead"):(parked?T("parked"):T("keyok")))+'</span><span style="flex:1;font-family:var(--mono);direction:ltr;text-align:start">'+esc(k.masked)+(parked?" · "+T("resets")+" "+new Date(k.until*1000).toLocaleTimeString():"")+(dead?"":" · "+esc(quota))+"</span>"+
+   '<button data-kt="'+esc(p.id)+'" data-kid="'+esc(k.id)+'">'+T("test")+"</button>"+
+   (dead?'<button data-kv="'+esc(p.id)+'" data-kid="'+esc(k.id)+'">'+T("revive")+"</button>":"")+
+   '<button class="danger" data-kr="'+esc(p.id)+'" data-kid="'+esc(k.id)+'">✕</button></div>'+(k.msg?'<div style="color:var(--warn);font-size:11px;margin-top:2px">'+esc(k.msg)+"</div>":""); }
+async function provSheet(){
+  const d = await api("providers"); let fetched = [];
+  const post = (a,b)=>api(a,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
+  const card = p => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#15151b">`+
+   `<div style="font-weight:700">${esc(p.label)} <span class="pill">${esc(p.wire)}</span> <span class="pill">${p.strategy==="wait"?T("onlimitWait"):T("onlimitDel")}</span></div>`+
+   `<div class="hint mono" style="color:var(--dim);font-size:12px;margin:3px 0;direction:ltr;text-align:start">${esc(p.base)}</div>`+
+   `<div style="font-size:12px;color:var(--dim)">${T("models")}: ${((p.models||[]).length?esc((p.models||[]).slice(0,4).join(", "))+((p.models||[]).length>4?" +"+((p.models||[]).length-4):""):T("nomodels"))}</div>`+
+   (((p.keys||[]).map(k=>keyRow(p,k)).join(""))||`<div style="color:var(--warn);font-size:12px">${T("nokeys")}</div>`)+
+   `<div style="display:flex;gap:6px;margin-top:8px"><input kp="${esc(p.id)}" placeholder="${T("keyph")}" style="flex:1"><button data-ka="${esc(p.id)}">${T("addkey")}</button></div>`+
+   `<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button data-fm="${esc(p.id)}">${T("fetch")}</button>`+
+   `<button data-st="${esc(p.id)}">${p.strategy==="wait"?T("switchDel"):T("switchWait")}</button>`+
+   `<button data-pt="${esc(p.id)}">${T("test")}</button><button class="danger" data-del="${esc(p.id)}">${T("remove")}</button></div></div>`;
+  openDrawer(T("provTitle"), `<div class="hint" style="color:var(--dim);font-size:12px;padding-bottom:8px">${T("provHint")}</div>`+
+   `<div id="provList">${(d.providers||[]).map(card).join("")||`<div class="hint" style="color:var(--dim)">${T("noProv")}</div>`}</div>`+
+   `<div style="display:flex;gap:6px;margin:10px 0 6px"><input id="pLabel" placeholder="${T("label")}"><select id="pWire"><option value="openai">openai</option><option value="ollama">ollama</option></select><select id="pStrategy"><option value="wait">${T("onlimitWait")}</option><option value="delete">${T("onlimitDel")}</option></select></div>`+
+   `<div style="margin-bottom:6px"><input id="pBase" style="width:100%" placeholder="${T("base")}"></div>`+
+   `<div style="display:flex;gap:6px;margin-bottom:6px"><input id="pKey" type="password" placeholder="${T("keyph")}" style="flex:1"><button id="pFetch">${T("fetch")}</button></div>`+
+   `<div id="pFetchRes" style="font-size:12px;color:var(--dim);margin-bottom:8px"></div>`+
+   `<button class="primary" id="pAdd" style="width:100%">${T("addprov")}</button>`);
+  $("#pFetch").onclick = async()=>{ const el=$("#pFetchRes"); el.style.color="var(--dim)"; el.textContent=T("fetching"); try{ const r=await post("providers/models",{base:$("#pBase").value.trim(),wire:$("#pWire").value,key:$("#pKey").value}); fetched=r.models; el.style.color="var(--ok)"; el.textContent=r.models.length+T("modelsN")+r.models.slice(0,6).join(", ")+(r.models.length>6?" …":""); }catch(e){ el.style.color="var(--err)"; el.textContent=T("fetchFail")+e.message; } };
+  $("#pAdd").onclick = async()=>{ await post("providers",{label:$("#pLabel").value.trim(),base:$("#pBase").value.trim(),wire:$("#pWire").value,strategy:$("#pStrategy").value,keys:$("#pKey").value?[$("#pKey").value]:[],models:fetched}); loadProvOptions(); provSheet(); };
+  document.querySelectorAll("#provList [data-fm]").forEach(b=>b.onclick=async()=>{ b.textContent=T("fetching"); try{ await post("providers/models",{id:b.dataset.fm}); loadProvOptions(); provSheet(); }catch(e){ alert(T("fetchFailed")+e.message); provSheet(); } });
+  document.querySelectorAll("#provList [data-st]").forEach(b=>b.onclick=async()=>{ const cur=(provList.find(x=>x.id===b.dataset.st)||{}).strategy; await post("providers/strategy",{id:b.dataset.st,strategy:cur==="wait"?"delete":"wait"}); provSheet(); });
+  document.querySelectorAll("#provList [data-pt]").forEach(b=>b.onclick=async()=>{ const r=await post("providers/test",{id:b.dataset.pt}); alert((r.ok?T("provOk"):T("provFail"))+r.detail); });
+  document.querySelectorAll("#provList [data-del]").forEach(b=>b.onclick=async()=>{ if(!confirm(T("removeProvQ")))return; await post("providers/remove",{id:b.dataset.del}); loadProvOptions(); provSheet(); });
+  document.querySelectorAll("#provList [data-ka]").forEach(b=>b.onclick=async()=>{ const inp=document.querySelector('input[kp="'+b.dataset.ka+'"]'); if(!inp||!inp.value.trim())return; await post("providers/keys",{id:b.dataset.ka,key:inp.value}); provSheet(); });
+  document.querySelectorAll("#provList [data-kr]").forEach(b=>b.onclick=async()=>{ if(!confirm(T("removeKeyQ")))return; await post("providers/keys/remove",{id:b.dataset.kr,kid:b.dataset.kid}); provSheet(); });
+  document.querySelectorAll("#provList [data-kt]").forEach(b=>b.onclick=async()=>{ const r=await post("providers/keys/test",{id:b.dataset.kt,kid:b.dataset.kid}); alert((r.ok?T("keyOk"):T("keyFail"))+r.detail); provSheet(); });
+}
+async function run(prompt, resumeId){
+  if(window.__busy){ (window.__q=window.__q||[]).push(prompt);
+    const n=document.createElement("div"); n.className="notice";
+    n.textContent=T("queued")+": "+prompt.slice(0,60); log.appendChild(n); scroll(); return; }
+  window.__busy = true;
+  const bot = addMsg("bot","");
+  bot.body.innerHTML='<span class="dots"><i></i><i></i><i></i></span>';
+  const mv = $("#model").value; const isProv = mv.startsWith("prov:");
+  const rest = mv.slice(5); const pid = rest.split("|")[0]; const pmod = rest.split("|")[1] || "";
+  const body = {prompt, cwd, model: isProv ? (pmod || mv) : mv, sandbox:$("#sandbox").value};
+  if(isProv) body.provider = pid;
+  if(resumeId){ body.session_id = resumeId; body.account = sessionAccount; }
+  const res = await fetch(API+(resumeId?"resume":"run"), {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)
+  });
+  if(!res.ok){ bot.body.innerHTML += '<div class="act err">'+esc(await res.text())+'</div>'; return; }
+  const reader = res.body.getReader(); const dec = new TextDecoder();
+  let buf = "", model = null, usage = null, segs = [];
+  let modelUsed = null, doneAccount = null;
+      const pushMd = t => { if(!t) return; const l = segs[segs.length-1]; if(l && l.k==="md") l.t += t; else segs.push({k:"md", t:String(t)}); };
+      const pushTool = t => { const l = segs[segs.length-1]; if(l && l.k==="tool") l.t += "\n"+t; else segs.push({k:"tool", t:String(t)}); };
+      const paint = () => { const dd=bot.body.querySelector(".dots"); if(dd) dd.remove(); bot.body.innerHTML = segs.map(sg=> sg.k==="tool" ? '<div class="act">'+esc(sg.t)+'</div>' : '<div class="md">'+md(sg.t)+'</div>').join(""); scroll(); };
+  while(true){
+    const {done,value} = await reader.read();
+    if(done) break;
+    buf += dec.decode(value,{stream:true});
+    let idx;
+    while((idx = buf.indexOf("\n\n")) >= 0){
+      const frame = buf.slice(0,idx); buf = buf.slice(idx+2);
+      if(!frame.startsWith("data:")) continue;
+      const payload = JSON.parse(frame.slice(5));
+      const ev = payload.event, d = payload.data;
+      if(ev === "job"){ currentJob = d.job_id; $("#send").style.display="none"; $("#stop").style.display=""; setStatus(true); }
+      else if(ev === "stderr"){ pushTool(d.text || d.message || JSON.stringify(d)); }
+      else if(ev === "account"){ sessionAccount = d.slug; saveCurrentSession(); }
+      else if(ev === "event"){
+        if(d.type === "thread.started"){ sessionId = d.thread_id; saveCurrentSession(); }
+        else if(d.type === "item.completed"){
+          const it = d.item || {};
+          if(it.type === "agent_message"){ pushMd(it.text||""); }
+          else if(it.type === "command_execution"){
+            pushTool("$ "+(it.command||""));
+            if(it.exit_code) pushTool("  exit "+it.exit_code);
+          }
+          else if(it.type === "file_change"){ pushTool("~ edited "+(it.path||"")); }
+          else if(it.type === "mcp_tool_call"){ pushTool("* "+(it.tool||"mcp")); }
+          else if(it.type === "reasoning" && it.text){ pushTool("· "+it.text.split("\n")[0].slice(0,110)); }
+          else if(it.text){ pushTool("· "+it.text.slice(0,160)); }
+        }
+        else if(d.type === "turn.completed"){ usage = d.usage; }
+        else if(d.type === "error" || d.type === "turn.failed"){ pushTool(d.message || (d.error && d.error.message) || JSON.stringify(d)); }
+      }
+      else if(ev === "done"){
+        modelUsed = d.model || modelUsed; doneAccount = d.account || doneAccount;
+        if(d.session){ sessionId = d.session; sessionAccount = "llm"; saveCurrentSession(); }
+        if(d.code !== 0){ pushTool("Codex exited with code " + d.code); }
+      }
+      else if(ev === "account"){
+        const n = document.createElement("div");
+        n.className = "hint mono";
+        n.textContent = "\u25cf " + T("acct") + ": " + (d.email||d.slug) + (d.plan ? " (" + d.plan + ")" : "");
+        log.appendChild(n); scroll();
+      }
+      else if(ev === "keyrotate"){ const n=document.createElement("div"); n.className="notice"; n.textContent="\u{1F511} "+T("keyHit")+" "+(d.key||"")+T("keyHit2")+(d.strategy==="delete"?T("keyDeleted"):T("keyParked")); log.appendChild(n); scroll(); }
+      else if(ev === "keywait"){ const n=document.createElement("div"); n.className="notice"; n.textContent="\u23F3 "+T("keysParked")+" — "+d.secs+" "+T("secs"); log.appendChild(n); scroll(); }
+      else if(ev === "rotate"){ sessionAccount = d.to; sessionId = null; clearCurrentSession();
+        segs.length = 0;
+        bot.body.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
+        const n = document.createElement("div");
+        n.className = "notice";
+        n.textContent = "\u21bb " + T("rotated") + " (" + (d.from||"") + " \u2192 " + (d.to||"") +
+          (d.email ? ", " + d.email : "") + ") — " + T("continues") + ". " + T("restarting");
+        log.appendChild(n); scroll();
+      }
+      else if(ev === "queued"){
+        const n = document.createElement("div");
+        n.className = "notice";
+        n.textContent = "\u23f3 " + T("allParked") + (d.reset_at ? " — " + T("resetsAt") + " " + d.reset_at : "") +
+          ", " + T("retryIn") + " " + d.retry_in + " " + T("secs") +
+          (d.attempt ? " (" + T("attempt") + " " + d.attempt + ")" : "");
+        log.appendChild(n); scroll();
+      }
+      else if(ev === "fallback"){
+        const n = document.createElement("div");
+        n.className = "notice";
+        n.textContent = "\u26a0 " + T("reserveModel") + " (" + d.from + " \u2192 " + d.to + ")";
+        log.appendChild(n); scroll();
+      }
+      else if(ev === "error"){ addAct(d.message,"err"); }
+      if(segs.length) paint();
+    }
+  }
+  {
+    const u = usage;
+    let mp = '<div class="meta"><span class="pill">\u2699 '+esc(modelUsed || $("#model").value)+'</span>';
+    if(doneAccount) mp += '<span class="pill">\ud83d\udc64 '+esc(doneAccount)+'</span>';
+    if(u){ mp += '<span class="pill">in '+(u.input_tokens||0)+'</span>'+
+      '<span class="pill">out '+(u.output_tokens||0)+'</span>'+
+      (u.cached_input_tokens?'<span class="pill">cache '+(u.cached_input_tokens||0)+'</span>':''); }
+    bot.body.innerHTML += mp+'</div>';
+  }
+  currentJob = null; $("#send").style.display=""; $("#stop").style.display="none"; setStatus(false);
+  window.__busy = false; if(window.__q && window.__q.length){ run(window.__q.shift(), sessionId); }
+}
+
+$("#model").addEventListener("change", savePrefs);
+$("#sandbox").addEventListener("change", () => { paintSandbox(); savePrefs(); });
+$("#send").onclick = async () => {
+  const p = $("#prompt").value.trim();
+  if(!p) return;
+  $("#prompt").value = ""; $("#prompt").style.height = "auto";
+  addMsg("user", '<div class="md">'+md(p)+"</div>");
+  history.push(p);
+  try{ await run(p, sessionId); }catch(e){ addAct("error: "+e.message,"err"); }
+  finally { currentJob = null; $("#send").style.display=""; $("#stop").style.display="none"; setStatus(false); }
+};
+
+$("#stop").onclick = async () => {
+  if(!currentJob) return;
+  await fetch(API+"stop",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({job_id:currentJob})});
+};
+
+$("#prompt").addEventListener("input", e => {
+  e.target.style.height = "auto";
+  e.target.style.height = Math.min(e.target.scrollHeight,180) + "px";
+});
+$("#prompt").addEventListener("keydown", e => {
+  if(e.key === "Enter" && (e.metaKey||e.ctrlKey)){ $("#send").click(); }
+});
+
+$("#newchat").onclick = () => { sessionId = null; sessionAccount = null; clearCurrentSession(); log.innerHTML = ""; userTurns = 0; addMsg("bot",'<div class="md">'+esc(T("readyMsg"))+'</div>'); };
+
+function openDrawer(title, body){
+  $("#drawerTitle").textContent = title;
+  $("#drawerBody").innerHTML = body;
+  $("#drawer").classList.add("open");
+}
+$("#closeDrawer").onclick = () => $("#drawer").classList.remove("open");
+$("#drawer").onclick = e => { if(e.target.id === "drawer") $("#drawer").classList.remove("open"); };
+
+$("#pick").onclick = () => browse(cwd);
+$("#files").onclick = () => browse(cwd);
+
+async function browse(path){
+  try{
+    const d = await api("dirs?path="+encodeURIComponent(path));
+    let html = '<div class="hint mono">'+esc(d.path)+'</div>';
+    if(d.parent) html += '<div class="item click" data-p="'+esc(d.parent)+'">↰ parent</div>';
+    for(const e of d.entries){
+      if(e.hidden) continue;
+      html += '<div class="item click" data-p="'+esc(e.path)+'"><span class="nm">'+
+        (e.dir?"📁 ":"📄 ")+esc(e.name)+'</span><span class="mt">'+
+        (e.dir?"":Math.round(e.size/1024)+" KB")+'</span></div>';
+    }
+    openDrawer(T("workspace"), html);
+    $("#drawerBody").querySelectorAll(".item.click").forEach(el => {
+      el.onclick = () => {
+        const p = el.dataset.p;
+        if(p.endsWith("/") || !p.includes(".")) { browse(p); }
+        else { showFile(p); }
+      };
+    });
+  }catch(e){ openDrawer("Workspace", '<div class="act err">'+esc(e.message)+'</div>'); }
+}
+
+async function showFile(path){
+  try{
+    const f = await api("file?path="+encodeURIComponent(path));
+    if(f.binary){ openDrawer(T("fileTitle"), '<div class="hint">'+T("binary")+f.size+' bytes</div>'); return; }
+    openDrawer(path.split("/").pop(), "<pre>"+esc(f.content)+"</pre>");
+  }catch(e){ openDrawer("File", '<div class="act err">'+esc(e.message)+'</div>'); }
+}
+
+function usageWindow(label, w){
+  if(!w) return '';
+  const seconds = Number(w.resets_at);
+  const hasReset = Number.isFinite(seconds) && seconds > 0;
+  const expired = hasReset && seconds * 1000 <= Date.now();
+  const value = Number(w.used_percent);
+  const pct = expired ? 'چاوەڕوانی نوێکردنەوە' :
+    (w.used_percent !== null && w.used_percent !== undefined && Number.isFinite(value) ? value + '% بەکارهاتووە' : 'بەکارهێنان نەزانراوە');
+  const when = hasReset ? new Date(seconds * 1000).toLocaleString() : 'کاتی ڕیسێت نەزانراوە';
+  const hrs = Number(w.window_seconds) / 3600;
+  const windowName = Number.isFinite(hrs) && hrs > 0 ? (hrs >= 24 ? (Math.round(hrs / 24 * 10) / 10) + ' ڕۆژ' : hrs + ' کاتژمێر') : label;
+  return '<span class="acct-sub">'+esc(windowName)+' · '+esc(pct)+' · ڕیسێت: '+esc(when)+'</span>';
+}
+function accountRow(a){
+  const windows = a.windows || {};
+  let cls = a.available ? "ok" : (a.has_auth ? "limited" : "");
+  if(a.current) cls = "pro";
+  const st = a.state || (a.available ? "ready" : (a.has_auth ? "exhausted" : "idle"));
+  const badge = st === "ready" ? "" : '<span class="plan '+(st === "waiting" ? "ok" : "limited")+'">'+esc(st)+'</span> ';
+  const reason = (st === "ready" || st === "exhausted") ? "" : '<span class="acct-sub">'+esc(a.reason||"")+'</span>';
+  const acts = a.slug === "main" ? "" : ' <button class="mini" data-act="retry" data-slug="'+esc(a.slug)+'">'+T("retry")+'</button>'+
+    ' <button class="mini" data-act="remove" data-slug="'+esc(a.slug)+'">'+T("remove")+'</button>';
+  const amounts = usageWindow('کاتی یەکەم', windows.primary_window) + usageWindow('کاتی دووەم', windows.secondary_window);
+  return '<div class="acct"><div><b>'+esc(a.label)+'</b>'+(a.current?" ●":"")+
+    '<span class="acct-sub">'+esc(a.email||a.slug)+' · '+esc(a.plan||"?")+'</span>'+reason+
+    (amounts || '<span class="acct-sub">زانیاری ڕیسێت بەردەست نییە</span>')+'</div>'+
+    '<div class="acct-r">'+badge+'<span class="plan '+cls+'">'+esc(st)+'</span>'+acts+'</div></div>';
+}
+let accountRefreshing = false;
+async function refreshAccountRows(){
+  if(accountRefreshing || !document.querySelector('#accountRows') || !$('#drawer').classList.contains('open')) return;
+  accountRefreshing = true;
+  try {
+    const data = await api('accounts');
+    const rows = document.querySelector('#accountRows');
+    if(rows){ rows.innerHTML = (data.accounts||[]).map(accountRow).join(''); bindAccountButtons(); }
+  } catch(e) {
+    const rows=document.querySelector('#accountRows');
+    if(rows) rows.insertAdjacentHTML('beforeend', '<div class="act err">Usage refresh failed: '+esc(e.message)+'</div>');
+  } finally { accountRefreshing = false; }
+}
+setInterval(refreshAccountRows, 30000);
+
+async function rewind(n){
+  if(!sessionId){ addAct(T("failed")+": no session","err"); return; }
+  if(window.__busy){ addAct(T("rewindBusy"),"err"); return; }
+  if(!confirm(T("rewindQ")+n+T("rewindQ2"))) return;
+  const busy = addAct(T("rewinding")+" ↩");
+  try{
+    const r = await api("sessions/rewind",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({session:sessionId,turn:n,account:sessionAccount||"llm"})});
+    let msgs = null;
+    try{
+      msgs = (await api("session?id="+encodeURIComponent(sessionId)+
+             "&account="+encodeURIComponent(sessionAccount||"main"))).messages;
+    }catch(e2){ msgs = (r.session && r.session.messages) || []; }
+    renderMessages(msgs);
+    if(r.session && r.session.cwd){ cwd = r.session.cwd; $("#cwdLabel").textContent = cwd; }
+    addAct("↩ "+T("rewound")+" — "+(r.detail||""), r.rewound_workspace?"":"err");
+    saveCurrentSession();
+  }catch(e){ addAct(T("failed")+": "+e.message,"err"); }
+  finally { try{ busy.remove(); }catch(_){} }
+}
+async function sysSheet(){
+  let t = ""; try{ t = (await api("system-prompt")).text || ""; }catch(e){}
+  openDrawer(T("sysTitle"), '<div class="hint">'+T("sysHint")+'</div>'+
+    '<textarea id="sysText" rows="10" style="width:100%;margin-top:8px">'+esc(t)+'</textarea>'+
+    '<button class="primary" id="sysSave" style="width:100%;margin-top:8px">'+T("sysSave")+'</button>'+
+    '<div class="hint" id="sysMsg"></div>');
+  $("#sysSave").onclick = async()=>{ const m = $("#sysMsg");
+    try{ const r = await api("system-prompt",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({text:$("#sysText").value})});
+      m.style.color = r.ok ? "var(--ok)" : "var(--warn)";
+      m.textContent = r.ok ? T("sysSaved") : T("failed");
+    }catch(e){ m.style.color = "var(--err)"; m.textContent = e.message; } };
+}
+$("#sysBtn").onclick = ()=>sysSheet();
+$("#provs").onclick = ()=>provSheet();
+$("#langBtn").onclick = ()=>{ LANG=LANG==="ku"?"en":"ku"; localStorage.setItem("ui-lang",LANG); $("#drawer").classList.remove("open"); applyLang(); };
+$("#accts").onclick = async () => {
+  try{
+    const d = await api("accounts");
+    let html = '<div id="accountRows">'+(d.accounts || []).map(accountRow).join('')+'</div>';
+    html += '<div class="hint">'+T("acctHint")+'</div>';
+    html += '<div class="row" style="margin-top:8px">'+
+      '<input id="accLabel" placeholder="'+T("labelPh")+'" style="flex:1">'+
+      '<button id="accAdd">'+T("addBtn")+'</button></div>';
+    openDrawer(T("acctTitle"), html);
+    bindAccountButtons();
+    $("#accAdd").onclick = async () => {
+      const label = $("#accLabel").value.trim() || "account";
+      const btn = $("#accAdd");
+      btn.disabled = true; btn.textContent = "...";
+      try{
+        const r = await api("accounts/login", {method:"POST",
+          headers:{"Content-Type":"application/json"}, body:JSON.stringify({label})});
+        if(r.already){
+          $("#drawerBody").innerHTML = '<div class="notice" style="border-color:#245c46;color:var(--accent2)">'+
+            esc(r.slug)+' is already signed in ('+esc(r.email||"")+').</div>';
+          setTimeout(()=>$("#accts").click(), 1200);
+          return;
+        }
+        if(!r.code) throw new Error("no code returned - the login did not start");
+        showLoginCode(r);
+        pollAccount(r.slug);
+      }catch(e){
+        btn.disabled = false; btn.textContent = "Add";
+        $("#drawerBody").innerHTML = '<div class="act err">add account failed: '+esc(e.message)+'</div>'+
+          '<div class="row" style="margin-top:8px">'+
+          '<input id="accLabel" placeholder="label (e.g. work)" style="flex:1">'+
+          '<button id="accAdd">Add</button></div>';
+        const again = $("#accAdd");
+        again.onclick = $("#accAdd").onclick;
+        $("#accLabel").focus();
+      }
+    };
+  }catch(e){ openDrawer("Account pool", '<div class="act err">'+esc(e.message)+'</div>'); }
+};
+
+function bindAccountButtons(){
+  $("#drawerBody").querySelectorAll("button.mini").forEach(el => {
+    el.onclick = async () => {
+      const slug = el.dataset.slug, act = el.dataset.act;
+      el.disabled = true;
+      try{
+        if(act === "remove"){
+          await api("accounts/remove", {method:"POST",
+            headers:{"Content-Type":"application/json"}, body:JSON.stringify({slug})});
+          $("#accts").click();
+          return;
+        }
+        const r = await api("accounts/login", {method:"POST",
+          headers:{"Content-Type":"application/json"}, body:JSON.stringify({slug})});
+        if(r.already){ $("#accts").click(); return; }
+        if(!r.code) throw new Error("no code returned");
+        showLoginCode(r);
+        pollAccount(r.slug);
+      }catch(e){
+        el.disabled = false;
+        $("#drawerBody").innerHTML = '<div class="act err">'+esc(act)+' failed: '+esc(e.message)+'</div>';
+      }
+    };
+  });
+}
+
+function showLoginCode(r){
+  const code = r.code || "";
+  const plain = code.replace(/-/g,"");
+  $("#drawerBody").innerHTML =
+    '<div class="hint">'+T("phoneHint")+'</div>'+
+    '<a class="btn" href="'+esc(r.url||"https://auth.openai.com/codex/device")+'" target="_blank">'+
+      T("phoneBtn")+'</a>'+
+    '<div class="code big">'+esc(code)+'</div>'+
+    '<div class="hint">'+T("phoneAlt")+'<b>'+esc(plain)+'</b></div>'+
+    '<div class="hint" id="loginState">'+T("phoneWait")+'</div>';
+}
+
+function pollAccount(slug){
+  const t = setInterval(async () => {
+    try{
+      const st = await api("accounts/login?slug="+encodeURIComponent(slug));
+      const box = document.querySelector("#loginState");
+      if(st.state === "ready"){
+        clearInterval(t); refreshPlan();
+        $("#drawerBody").innerHTML = '<div class="notice" style="border-color:#245c46;color:var(--accent2)">'+
+          'Account added: '+esc(slug)+' ('+esc(st.email||"")+')</div>';
+        try { const m = await api("models"); $("#model").innerHTML = m.models.map(x=>`<option>${esc(x)}</option>`).join(""); loadProvOptions(); restoreModelPref(); } catch(e) {}
+        setTimeout(()=>$("#accts").click(), 1200);
+        return;
+      }
+      if(st.state === "failed"){
+        clearInterval(t);
+        $("#drawerBody").innerHTML = '<div class="act err">'+esc(st.detail||"the login failed")+'</div>'+
+          (st.log ? '<div class="act">'+esc(st.log.slice(-400))+'</div>' : "")+
+          '<div class="row" style="margin-top:8px"><button id="accRetry">Retry</button></div>';
+        const rb = document.querySelector("#accRetry");
+        if(rb) rb.onclick = async () => {
+          const r = await api("accounts/login", {method:"POST",
+            headers:{"Content-Type":"application/json"}, body:JSON.stringify({slug})});
+          if(r.code){ showLoginCode(r); pollAccount(slug); }
+        };
+        return;
+      }
+      if(box){
+        const c = document.querySelector(".code.big");
+        if(c){
+          if(st.code && c.textContent !== st.code) c.textContent = st.code;
+          if(!st.code) c.textContent = "renewing code…";
+        }
+        box.textContent = st.detail || (st.code ? "waiting for you to sign in …" : "code expired; requesting a new one …");
+      }
+    }catch(e){}
+  }, 4000);
+}
+
+$("#skills").onclick = async () => {
+  openDrawer(T("skills"), '<div class="hint">'+T("loadingSkills")+'</div>');
+  try {
+    const d = await api('skills?cwd='+encodeURIComponent(cwd));
+    const installed = new Set((d.skills||[]).map(x=>x.name));
+    let html = '<div class="hint">سکیلەکانی Codex؛ کلیک بکە بۆ بەکارهێنانی لە نامەکەت. ئەیجنتیش دەتوانێت لە workspace-write سکیل زیاد بکات؛ لە read-only ناتوانێت فایل بنووسێت. هەندێک سکیل پێویستیان بە ئامراز یان مۆڵەت هەیە.</div>';
+    for(const skill of d.skills || []){
+      html += '<div class="item"><span class="nm"><b>'+esc(skill.name||'')+'</b><span class="acct-sub">'+esc(skill.description||'')+'</span></span>'+
+        '<span class="mt">'+esc(skill.scope||'')+'</span> <button class="mini use-skill" data-name="'+esc(skill.name||'')+'">Use</button></div>';
+    }
+    if((d.errors||[]).length) html += '<div class="act err">'+esc(d.errors.join('; '))+'</div>';
+    html += '<div class="hint">OpenAI curated catalog (لە ڕیپۆزیتۆری فەرمی OpenAI)</div>';
+    for(const name of d.catalog || []){
+      html += '<div class="item"><span class="nm">'+esc(name)+'</span>'+ (installed.has(name) ? '<span class="mt">installed</span>' : '<button class="mini install-skill" data-name="'+esc(name)+'">Add</button>')+'</div>';
+    }
+    html += '<div class="hint">سکیلی تایبەتی زیاد بکە</div><div style="display:grid;gap:8px">'+
+      '<input id="skillName" placeholder="skill-name"><input id="skillDescription" placeholder="Description: when to use it">'+
+      '<textarea id="skillInstructions" rows="5" placeholder="Skill instructions"></textarea><button id="skillCreate">Create skill</button><div id="skillError" class="act err"></div></div>';
+    openDrawer(T("skills"), html);
+    document.querySelectorAll('.use-skill').forEach(b=>b.onclick=()=>{ $('#prompt').value += ( $('#prompt').value ? ' ' : '' ) + '$' + b.dataset.name + ' '; $('#drawer').classList.remove('open'); $('#prompt').focus(); });
+    document.querySelectorAll('.install-skill').forEach(b=>b.onclick=async()=>{
+      b.disabled=true;
+      try { await api('skills/install',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:b.dataset.name})}); $('#skills').click(); }
+      catch(e){ b.disabled=false; $('#skillError').textContent=e.message; }
+    });
+    $('#skillCreate').onclick=async()=>{
+      const b=$('#skillCreate'); b.disabled=true; $('#skillError').textContent='';
+      try { await api('skills/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('#skillName').value, description:$('#skillDescription').value, instructions:$('#skillInstructions').value})}); $('#skills').click(); }
+      catch(e){ $('#skillError').textContent=e.message; b.disabled=false; }
+    };
+  } catch(e){ openDrawer('Skills','<div class="act err">'+esc(e.message)+'</div>'); }
+};
+
+function historyDate(ts){
+  if(!ts) return '';
+  const d = new Date(Number(ts) * 1000);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+}
+let historyItems = [];
+function historyTitle(item){ return item.title || item.preview || 'جلسەی بێ ناونیشان'; }
+function renderHistory(){
+  const list = document.querySelector('#historyList'); if(!list) return;
+  const search = ($('#historySearch').value || '').trim().toLocaleLowerCase();
+  const items = historyItems.filter(s => [s.title,s.preview,s.account,s.cwd].some(x=>String(x||'').toLocaleLowerCase().includes(search)));
+  $('#historyCount').textContent = items.length + ' جلسە';
+  if(!items.length){ list.innerHTML='<div class="history-empty">'+(search?'هیچ جلسەیەک نەدۆزرایەوە':'هێشتا هیچ جلسەیەک خەزن نەکراوە')+'</div>'; return; }
+  list.innerHTML = items.map(item=>{
+    const title=historyTitle(item); const current=item.id===sessionId && item.account===sessionAccount;
+    const path=(item.cwd||'').split('/').filter(Boolean).slice(-2).join('/');
+    return '<article class="history-card'+(current?' active':'')+'" data-id="'+esc(item.id)+'" data-account="'+esc(item.account)+'" data-cwd="'+esc(item.cwd||'')+'">'+
+      '<button class="history-open" type="button" aria-label="Open session">'+
+      '<div class="history-title" dir="auto">'+esc(title)+'</div>'+
+      (item.title && item.preview ? '<div class="history-preview" dir="auto">'+esc(item.preview)+'</div>' : '')+
+      '<div class="history-meta"><span>'+esc(item.account||'main')+'</span>'+(historyDate(item.modified)?'<span>'+esc(historyDate(item.modified))+'</span>':'')+
+      (path?'<span>'+esc(path)+'</span>':'')+(current?'<span>چالاک</span>':'')+'</div></button>'+
+      '<div class="history-actions"><button class="history-rename" type="button">✎ ناو بگۆڕە</button><button class="history-delete danger" type="button">⌫ بسڕەوە</button></div><div class="history-action-area"></div></article>';
+  }).join('');
+  list.querySelectorAll('.history-card').forEach(card=>{
+    const item=items.find(x=>x.id===card.dataset.id && x.account===card.dataset.account);
+    card.querySelector('.history-open').onclick=async()=>{
+      try { await openSavedSession(item.id,item.account,item.cwd); $('#drawer').classList.remove('open'); }
+      catch(e) { card.querySelector('.history-action-area').innerHTML='<div class="history-error">'+esc(e.message)+'</div>'; }
+    };
+    card.querySelector('.history-rename').onclick=()=>{
+      const area=card.querySelector('.history-action-area');
+      area.innerHTML='<div class="history-edit"><label>ناوی نوێی جلسە<input class="history-name" maxlength="100" value="'+esc(historyTitle(item))+'"></label><div class="history-error"></div><div class="history-buttons"><button class="history-cancel" type="button">پاشگەزبوونەوە</button><button class="history-save primary" type="button">خەزنکردن</button></div></div>';
+      area.querySelector('.history-cancel').onclick=()=>{area.innerHTML='';};
+      const input=area.querySelector('.history-name');input.focus();input.select();
+      area.querySelector('.history-save').onclick=async()=>{
+        const save=area.querySelector('.history-save');save.disabled=true;
+        try { const r=await api('sessions/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account:item.account,id:item.id,title:input.value})});item.title=r.title;renderHistory(); }
+        catch(e){area.querySelector('.history-error').textContent=e.message;save.disabled=false;}
+      };
+    };
+    card.querySelector('.history-delete').onclick=()=>{
+      const area=card.querySelector('.history-action-area');
+      area.innerHTML='<div class="history-confirm"><div>ئەم جلسەیە بسڕدرێتەوە؟ فایلی گفتوگۆی لە سێرڤەر دەسڕێتەوە و ناتوانرێت بگەڕێندرێتەوە.</div><div class="history-error"></div><div class="history-buttons"><button class="history-cancel" type="button">پاشگەزبوونەوە</button><button class="history-confirm-delete danger" type="button">بەڵێ، بیسڕەوە</button></div></div>';
+      area.querySelector('.history-cancel').onclick=()=>{area.innerHTML='';};
+      area.querySelector('.history-confirm-delete').onclick=async()=>{
+        const button=area.querySelector('.history-confirm-delete');button.disabled=true;
+        try {
+          await api('sessions/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account:item.account,id:item.id})});
+          historyItems=historyItems.filter(x=>!(x.id===item.id && x.account===item.account));
+          if(sessionId===item.id && sessionAccount===item.account){ sessionId=null;sessionAccount=null;clearCurrentSession();log.innerHTML='';addMsg('bot','جلسەکە سڕایەوە.'); }
+          renderHistory();
+        } catch(e){area.querySelector('.history-error').textContent=e.message;button.disabled=false;}
+      };
+    };
+  });
+}
+$("#sess").onclick = async () => {
+  openDrawer(T("history"),'<div class="hint">'+T("fetching")+'</div>');
+  try {
+    const data=await api('sessions');historyItems=data.sessions||[];
+    openDrawer('History','<section class="history-intro"><div><h2>جلسەکانت</h2><p>گەڕان، گۆڕینی ناو و بەڕێوەبردنی گفتوگۆکان</p></div><span class="history-count" id="historyCount"></span></section><input id="historySearch" class="history-search" type="search" placeholder="گەڕان بە ناوی جلسە…" aria-label="Search sessions"><div id="historyList" class="history-list"></div>');
+    $('#historySearch').addEventListener('input',renderHistory);renderHistory();
+  } catch(e){openDrawer('History','<div class="history-error">'+esc(e.message)+'</div>');}
+};
+
+boot();
+</script>
+</body>
+</html>

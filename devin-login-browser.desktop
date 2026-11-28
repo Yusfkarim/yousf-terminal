@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Devin Sign-in Browser
+Comment=Browser for Devin Desktop sign-in
+Exec=/usr/bin/chromium --no-sandbox --disable-dev-shm-usage %U
+Terminal=false
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;
+Categories=Network;WebBrowser;

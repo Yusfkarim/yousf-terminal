@@ -1,0 +1,3 @@
+FROM registry.fly.io/yusf:deployment-01M7V65JHPFCYY54753S7KZM2E
+RUN for n in 12 13 14 15 16 17; do id=$((1088+n)); groupadd -g "$id" "ide$n" && useradd -u "$id" -g "$id" -M -s /bin/bash "ide$n"; done
+COPY app.py extra_desktops.py extra-desktop-start.sh fix-browser-routing.sh vscode-start.sh android-start.sh setup-devtools-runtime.sh /app/

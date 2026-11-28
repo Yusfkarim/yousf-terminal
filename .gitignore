@@ -1,0 +1,35 @@
+node_modules/
+.env
+.env.*
+!.env.example
+dist/
+build/
+.next/
+.turbo/
+.cache/
+.DS_Store
+__pycache__/
+.local/terminal/
+
+# Never commit credentials, user sessions, persistent data, or build caches.
+auth.json
+auth.stash.json
+*.token
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.log
+tokens.txt
+*.pyc
+/data/
+
+# Local account state and private session metadata
+.codex/
+.agents/skills/
+web-session-titles.json
+rollout-*.jsonl

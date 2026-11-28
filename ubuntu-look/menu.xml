@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+  <menu id="root-menu" label="Ubuntu">
+    <item label="Terminal"><action name="Execute"><command>xterm -fa Monospace -fs 12</command></action></item>
+    <item label="Google Chrome"><action name="Execute"><command>google-chrome --no-sandbox --disable-gpu --disable-dev-shm-usage</command></action></item>
+    <separator/>
+    <item label="OpenCode Desktop"><action name="Execute"><command>opencode-desktop --no-sandbox --disable-gpu --disable-dev-shm-usage</command></action></item>
+    <item label="Claude Code"><action name="Execute"><command>xterm -fa Monospace -fs 12 -e bash -lc 'claude; exec bash'</command></action></item>
+    <separator/>
+    <item label="Exit desktop"><action name="Exit"/></item>
+  </menu>
+</openbox_menu>

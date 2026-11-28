@@ -1,0 +1,1422 @@
+#!/usr/bin/env python3
+"""
+Web Terminal module — tmux-backed persistent sessions, embedded into app.py.
+
+Complete hacker-style redesign: matrix rain, glitch effects, scan beams,
+pulsing neon UI, real-time CPU/RAM/Disk stats panel, session switcher.
+
+Each terminal session is a detached tmux session. Processes live 100%
+independently of the browser. Only explicit STOP terminates a session.
+
+Stdlib only. Served under /terminal on port 8080 (Fly HTTPS).
+"""
+import os, re, json, time, queue, subprocess, threading, socket, base64, shutil
+import urllib.parse
+
+ANSI_RE = re.compile(rb'\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[@-Z\\-_]')
+
+def strip_ansi(b):
+    return ANSI_RE.sub(b'', b)
+
+_START = time.time()
+
+SESSIONS_DIR = os.environ.get("WEBTERM_SESSIONS_DIR", "/data/terminal-sessions")
+os.makedirs(SESSIONS_DIR, exist_ok=True)
+
+TMUX = shutil.which("tmux") or "/usr/bin/tmux"
+PROMPT_RE = re.compile(r'[#$]\s*$')
+MAX_EVENTS = 10 * 1024 * 1024
+
+
+# ── system stats ──────────────────────────────────────────────────────────
+_STATS_CACHE = {}
+
+def get_system_stats():
+    """Return CPU%, RAM usage, Disk usage."""
+    stats = {}
+    try:
+        # CPU usage (sample /proc/stat)
+        with open("/proc/stat") as f:
+            line = f.readline()
+        parts = line.split()[1:]
+        cpu_total = sum(int(x) for x in parts)
+        cpu_idle = int(parts[3])
+        _STATS_CACHE["cpu_total"] = cpu_total
+        _STATS_CACHE["cpu_idle"] = cpu_idle
+        if "cpu_total" in _STATS_CACHE.get("_prev", {}):
+            dt = cpu_total - _STATS_CACHE["_prev"]["cpu_total"]
+            di = cpu_idle - _STATS_CACHE["_prev"]["cpu_idle"]
+            cpu_pct = round((1 - di / dt) * 100, 1) if dt > 0 else 0
+        else:
+            cpu_pct = 0.0
+        _STATS_CACHE["_prev"] = {"cpu_total": cpu_total, "cpu_idle": cpu_idle}
+        stats["cpu"] = cpu_pct
+        # CPU cores
+        stats["cpu_cores"] = os.cpu_count() or 1
+    except Exception:
+        stats["cpu"] = 0.0
+        stats["cpu_cores"] = 1
+
+    try:
+        # RAM usage
+        with open("/proc/meminfo") as f:
+            meminfo = {}
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 2:
+                    meminfo[parts[0].rstrip(":")] = int(parts[1])
+        total = meminfo.get("MemTotal", 0)
+        available = meminfo.get("MemAvailable", meminfo.get("MemFree", 0))
+        used = total - available
+        stats["ram_total_gb"] = round(total / 1024 / 1024, 1)
+        stats["ram_used_gb"] = round(used / 1024 / 1024, 1)
+        stats["ram_pct"] = round(used / total * 100, 1) if total > 0 else 0
+    except Exception:
+        stats["ram_total_gb"] = 0
+        stats["ram_used_gb"] = 0
+        stats["ram_pct"] = 0
+
+    try:
+        # Disk usage (/data mount)
+        du = subprocess.run(["df", "-B1", "/data"], capture_output=True, text=True, timeout=5)
+        lines = du.stdout.strip().split("\n")
+        if len(lines) >= 2:
+            parts = lines[1].split()
+            if len(parts) >= 4:
+                total_b = int(parts[1])
+                used_b = int(parts[2])
+                avail_b = int(parts[3])
+                stats["disk_total_gb"] = round(total_b / 1024 / 1024 / 1024, 1)
+                stats["disk_used_gb"] = round(used_b / 1024 / 1024 / 1024, 1)
+                stats["disk_avail_gb"] = round(avail_b / 1024 / 1024 / 1024, 1)
+                stats["disk_pct"] = round(used_b / total_b * 100, 1) if total_b > 0 else 0
+    except Exception:
+        stats["disk_total_gb"] = 0
+        stats["disk_used_gb"] = 0
+        stats["disk_avail_gb"] = 0
+        stats["disk_pct"] = 0
+
+    stats["uptime"] = round(time.time() - _START)
+    stats["hostname"] = socket.gethostname()
+    return stats
+
+
+# ── TerminalSession ───────────────────────────────────────────────────────
+class TerminalSession:
+    def __init__(self, session_id):
+        self.id = session_id
+        self.name = session_id
+        self.dir = os.path.join(SESSIONS_DIR, session_id)
+        os.makedirs(self.dir, exist_ok=True)
+        self.raw_path = os.path.join(self.dir, "raw.log")
+        self.events_path = os.path.join(self.dir, "events.jsonl")
+        self.meta_path = os.path.join(self.dir, "meta.json")
+        self.history_path = os.path.join(self.dir, "history.json")
+        self.subscribers = []
+        self._lock = threading.Lock()
+        self._offset = 0
+        self._stopped = False
+        self._current_cmd = None
+        self._load_meta()
+        self._load_history()
+        if os.path.exists(self.raw_path):
+            self._offset = os.path.getsize(self.raw_path)
+        self._poll_thread = threading.Thread(target=self._poll_loop, daemon=True)
+        self._poll_thread.start()
+
+    def _load_meta(self):
+        try:
+            with open(self.meta_path) as f:
+                self._meta = json.load(f)
+        except Exception:
+            self._meta = {"id": self.id, "name": self.name, "status": "unknown",
+                          "pid": 0, "cwd": "/app", "startedAt": int(time.time()),
+                          "lastCommand": "", "createdAt": int(time.time())}
+
+    def _save_meta(self):
+        try:
+            with open(self.meta_path, 'w') as f:
+                json.dump(self._meta, f)
+        except Exception:
+            pass
+
+    def _load_history(self):
+        try:
+            with open(self.history_path) as f:
+                self._history = json.load(f)
+        except Exception:
+            self._history = []
+
+    def _save_history(self):
+        try:
+            with open(self.history_path, 'w') as f:
+                json.dump(self._history, f)
+        except Exception:
+            pass
+
+    def _create_tmux(self):
+        try:
+            subprocess.run([TMUX, 'kill-session', '-t', self.name],
+                           capture_output=True, timeout=3)
+        except Exception:
+            pass
+        open(self.raw_path, 'w').close()
+        open(self.events_path, 'w').close()
+        self._offset = 0
+        subprocess.run(
+            [TMUX, 'new-session', '-d', '-s', self.name,
+             '-x', '200', '-y', '50', 'bash -i'],
+            capture_output=True, timeout=5)
+        subprocess.run(
+            [TMUX, 'pipe-pane', '-t', self.name, '-o',
+             'cat >> %s' % self.raw_path],
+            capture_output=True, timeout=3)
+        try:
+            r = subprocess.run(
+                [TMUX, 'list-panes', '-t', self.name, '-F', '#{pane_pid}'],
+                capture_output=True, text=True, timeout=3)
+            self._meta['pid'] = int(r.stdout.strip())
+        except Exception:
+            self._meta['pid'] = 0
+        self._meta['status'] = 'running'
+        self._meta['startedAt'] = int(time.time())
+        self._meta['cwd'] = '/app'
+        self._save_meta()
+        self._emit({"t": "meta", "name": self.name, "pid": self._meta['pid']})
+
+    def _emit(self, event):
+        line = json.dumps(event)
+        with self._lock:
+            subs = list(self.subscribers)
+        try:
+            with open(self.events_path, 'a') as f:
+                f.write(line + "\n")
+            if os.path.getsize(self.events_path) > MAX_EVENTS:
+                self._trim_events()
+        except Exception:
+            pass
+        for q in subs:
+            try:
+                q.put(line)
+            except Exception:
+                pass
+
+    def _trim_events(self):
+        try:
+            with open(self.events_path, 'rb') as f:
+                f.seek(-MAX_EVENTS, 2)
+                data = f.read()
+            with open(self.events_path, 'wb') as f:
+                f.write(data)
+        except Exception:
+            pass
+
+    def _poll_loop(self):
+        while not self._stopped:
+            try:
+                if os.path.exists(self.raw_path):
+                    size = os.path.getsize(self.raw_path)
+                    if size < self._offset:
+                        self._offset = 0
+                        size = 0
+                    if size > self._offset:
+                        with open(self.raw_path, 'rb') as f:
+                            f.seek(self._offset)
+                            data = f.read(size - self._offset)
+                            self._offset = size
+                        if data:
+                            self._process_output(data)
+            except Exception:
+                pass
+            time.sleep(0.2)
+
+    def _process_output(self, data):
+        data = strip_ansi(data)
+        if not data:
+            return
+        text = data.decode('utf-8', 'replace')
+        self._emit({"t": "out", "d": text})
+        if self._current_cmd and PROMPT_RE.search(text):
+            self._emit({"t": "done"})
+            self._current_cmd = None
+
+    def send_cmd(self, cmd):
+        cmd = (cmd or "").rstrip("\n")
+        if not cmd:
+            return False
+        if not self._history or self._history[-1] != cmd:
+            self._history.append(cmd)
+            self._save_history()
+        self._emit({"t": "cmd", "cmd": cmd})
+        self._current_cmd = cmd
+        self._meta['lastCommand'] = cmd
+        self._save_meta()
+        try:
+            subprocess.run([TMUX, 'send-keys', '-t', self.name, '-l', cmd],
+                           capture_output=True, timeout=3)
+            subprocess.run([TMUX, 'send-keys', '-t', self.name, 'Enter'],
+                           capture_output=True, timeout=3)
+            return True
+        except Exception:
+            return False
+
+    def interrupt(self):
+        try:
+            subprocess.run([TMUX, 'send-keys', '-t', self.name, 'C-c'],
+                           capture_output=True, timeout=3)
+            return True
+        except Exception:
+            return False
+
+    def stop(self):
+        try:
+            subprocess.run([TMUX, 'kill-session', '-t', self.name],
+                           capture_output=True, timeout=5)
+            self._meta['status'] = 'stopped'
+            self._save_meta()
+            self._emit({"t": "status", "status": "stopped"})
+            self._emit({"t": "done"})
+            self._current_cmd = None
+            return True
+        except Exception:
+            return False
+
+    def clear(self):
+        try:
+            open(self.events_path, 'w').close()
+            self._emit({"t": "clear"})
+            return True
+        except Exception:
+            return False
+
+    def is_running(self):
+        try:
+            r = subprocess.run([TMUX, 'has-session', '-t', self.name],
+                               capture_output=True, timeout=3)
+            return r.returncode == 0
+        except Exception:
+            return False
+
+    def get_output_lines(self):
+        try:
+            with open(self.events_path, 'r') as f:
+                return f.readlines()
+        except Exception:
+            return []
+
+    def get_history(self):
+        return list(self._history)
+
+    def get_info(self):
+        info = dict(self._meta)
+        info["running"] = self.is_running()
+        return info
+
+    def add_subscriber(self):
+        q = queue.Queue()
+        with self._lock:
+            self.subscribers.append(q)
+        return q
+
+    def remove_subscriber(self, q):
+        with self._lock:
+            try:
+                self.subscribers.remove(q)
+            except ValueError:
+                pass
+
+    def delete(self):
+        self.stop()
+        self._stopped = True
+        try:
+            for f in [self.raw_path, self.events_path, self.meta_path, self.history_path]:
+                if os.path.exists(f):
+                    os.remove(f)
+            os.rmdir(self.dir)
+        except Exception:
+            pass
+
+
+# ── SessionManager ───────────────────────────────────────────────────────
+class SessionManager:
+    def __init__(self):
+        self.sessions = {}
+        self._next_id = 1
+        self._load_existing()
+
+    def _load_existing(self):
+        try:
+            r = subprocess.run([TMUX, 'list-sessions', '-F', '#{session_name}'],
+                               capture_output=True, text=True, timeout=5)
+            for line in r.stdout.strip().split('\n'):
+                name = line.strip()
+                if name and name.startswith('wt-'):
+                    self._ensure_session(name)
+                    try:
+                        num = int(name.split('-')[-1])
+                        self._next_id = max(self._next_id, num + 1)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
+    def _ensure_session(self, sid):
+        if sid not in self.sessions:
+            s = TerminalSession(sid)
+            if s.is_running():
+                self.sessions[sid] = s
+        return self.sessions.get(sid)
+
+    def create(self):
+        sid = 'wt-%d' % self._next_id
+        self._next_id += 1
+        while sid in self.sessions:
+            sid = 'wt-%d' % self._next_id
+            self._next_id += 1
+        s = TerminalSession(sid)
+        s._create_tmux()
+        self.sessions[sid] = s
+        return s
+
+    def get(self, sid):
+        return self._ensure_session(sid)
+
+    def list(self):
+        out = []
+        for sid, s in sorted(self.sessions.items()):
+            info = s.get_info()
+            out.append({
+                "id": sid, "name": sid,
+                "status": info.get("status", "unknown"),
+                "running": info.get("running", False),
+                "pid": info.get("pid", 0),
+                "startedAt": info.get("startedAt", 0),
+                "lastCommand": info.get("lastCommand", ""),
+            })
+        return out
+
+    def delete(self, sid):
+        s = self.sessions.get(sid)
+        if s:
+            s.delete()
+            del self.sessions[sid]
+            return True
+        return False
+
+
+_manager = SessionManager()
+
+
+def start_reader():
+    pass
+
+
+# ── file storage ──────────────────────────────────────────────────────────
+FILE_DIR = os.environ.get("WEBTERM_FILES_DIR", "/data/webterm-files")
+os.makedirs(FILE_DIR, exist_ok=True)
+
+
+def _sanitize(name):
+    name = os.path.basename(name or "")
+    name = re.sub(r'[^A-Za-z0-9._-]', '_', name)
+    if not name:
+        name = "file.py"
+    if not name.endswith(".py"):
+        name += ".py"
+    return name
+
+
+def _file_path(name):
+    return os.path.join(FILE_DIR, _sanitize(name))
+
+
+def list_files():
+    try:
+        out = []
+        for f in sorted(os.listdir(FILE_DIR)):
+            if not f.endswith(".py"):
+                continue
+            try:
+                st = os.stat(os.path.join(FILE_DIR, f))
+                out.append({"name": f, "size": st.st_size, "mtime": int(st.st_mtime)})
+            except OSError:
+                continue
+        return out
+    except Exception:
+        return []
+
+
+def read_file(name):
+    try:
+        with open(_file_path(name), "r", encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except Exception:
+        return None
+
+
+def save_file(name, content):
+    try:
+        with open(_file_path(name), "w", encoding="utf-8") as fh:
+            fh.write(content)
+        return True
+    except Exception:
+        return False
+
+
+def delete_file(name):
+    try:
+        os.remove(_file_path(name))
+        return True
+    except Exception:
+        return False
+
+
+def upload_file(name, content_b64):
+    try:
+        data = base64.b64decode(content_b64)
+        with open(_file_path(name), "wb") as fh:
+            fh.write(data)
+        return True
+    except Exception:
+        return False
+
+
+def run_code(code, name=None):
+    if not name:
+        name = "pasted_%d.py" % int(time.time())
+    name = _sanitize(name)
+    path = _file_path(name)
+    try:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(code)
+        return True, name
+    except Exception:
+        return False, name
+
+
+# ── path parsing ──────────────────────────────────────────────────────────
+def _parse_session_path(path):
+    parts = path.strip('/').split('/')
+    if len(parts) >= 4 and parts[0] == 'terminal' and parts[1] == 'api' and parts[2] == 'sessions':
+        sid = parts[3]
+        action = parts[4] if len(parts) > 4 else None
+        return sid, action
+    return None, None
+
+
+# ── HTML (complete hacker redesign) ───────────────────────────────────────
+HTML = r"""<!DOCTYPE html>
+<html lang="ku">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>TERMINAL // ROOT_ACCESS</title>
+<style>
+  :root{
+    --g:#00ff41; --g2:#00b324; --gd:#003d12;
+    --bg:#030803; --bg2:#061206; --panel:#0a180a;
+    --line:rgba(0,255,65,.18); --line2:rgba(0,255,65,.12);
+    --err:#ff3b3b; --warn:#ffb800; --acc:#00ff41;
+    --mono:ui-monospace,Menlo,Consolas,"JetBrains Mono",monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--g);font-family:var(--mono);}
+  body{display:flex;flex-direction:column;overflow:hidden;position:relative;}
+
+  /* ── background effects ─────────────────────────────────────────── */
+  #matrix{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.12;}
+  #grid-bg{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.15;
+    background-image:
+      linear-gradient(rgba(0,255,65,.06) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(0,255,65,.06) 1px,transparent 1px);
+    background-size:32px 32px;
+    mask-image:radial-gradient(70% 60% at 50% 0%,#000 0%,transparent 80%);
+    -webkit-mask-image:radial-gradient(70% 60% at 50% 0%,#000 0%,transparent 80%);}
+  #scanlines{position:fixed;inset:0;z-index:60;pointer-events:none;opacity:.4;
+    background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.18) 2px 3px);
+    mix-blend-mode:multiply;}
+  #scanbeam{position:fixed;left:0;right:0;height:140px;z-index:1;pointer-events:none;
+    background:linear-gradient(180deg,transparent,rgba(0,255,65,.06),transparent);
+    animation:beam 7s linear infinite;}
+  @keyframes beam{0%{top:-160px}100%{top:110%}}
+  #vignette{position:fixed;inset:0;z-index:55;pointer-events:none;
+    box-shadow:inset 0 0 120px 30px rgba(0,0,0,.6);}
+
+  /* ── header ───────────────────────────────────────────────────── */
+  header{position:relative;z-index:10;padding:8px 14px;
+    border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;
+    font-size:12px;letter-spacing:1px;flex:0 0 auto;flex-wrap:wrap;
+    background:linear-gradient(180deg,rgba(0,255,65,.06),transparent);}
+  .tabs{display:flex;gap:3px;flex:0 0 auto;}
+  .tab{background:transparent;color:var(--g2);border:1px solid var(--line2);
+    border-radius:4px;padding:5px 11px;font:inherit;font-size:11px;cursor:pointer;
+    transition:.2s;position:relative;}
+  .tab.act{background:rgba(0,255,65,.12);color:var(--g);border-color:var(--g);
+    text-shadow:0 0 8px rgba(0,255,65,.7);box-shadow:0 0 12px rgba(0,255,65,.15);}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--g);
+    box-shadow:0 0 10px var(--g);flex:0 0 auto;animation:pulse 2s ease-in-out infinite;}
+  .dot.off{background:#555;box-shadow:none;animation:none;}
+  @keyframes pulse{0%,100%{box-shadow:0 0 8px rgba(0,255,65,.6)}50%{box-shadow:0 0 16px rgba(0,255,65,1)}}
+  .title{font-weight:700;text-shadow:0 0 10px rgba(0,255,65,.8),0 0 20px rgba(0,255,65,.4);
+    flex:0 0 auto;letter-spacing:2px;}
+  .title::before{content:"[ ";color:var(--g2);opacity:.6;}
+  .title::after{content:" ]";color:var(--g2);opacity:.6;}
+  .sub{color:var(--g2);opacity:.7;font-size:10.5px;flex:0 0 auto;}
+  .spacer{flex:1}
+  button.ui{background:transparent;color:var(--g);border:1px solid rgba(0,255,65,.35);
+    border-radius:4px;padding:5px 9px;font:inherit;font-size:11px;cursor:pointer;
+    transition:.15s;position:relative;}
+  button.ui:active{background:rgba(0,255,65,.15);}
+  button.ui:disabled{opacity:.4;cursor:default;}
+  button.ui.sm{padding:3px 7px;font-size:10.5px;}
+  button.ui.stop{color:var(--err);border-color:rgba(255,59,59,.5);
+    text-shadow:0 0 8px rgba(255,59,59,.5);}
+  button.ui.stop:hover{background:rgba(255,59,59,.1);box-shadow:0 0 12px rgba(255,59,59,.2);}
+  button.ui.pri{background:rgba(0,255,65,.18);border-color:var(--g);font-weight:700;
+    box-shadow:0 0 10px rgba(0,255,65,.2);}
+  button.ui.pri:hover{background:rgba(0,255,65,.28);box-shadow:0 0 16px rgba(0,255,65,.35);}
+
+  /* ── stats panel ─────────────────────────────────────────────── */
+  .stats-panel{position:relative;z-index:10;flex:0 0 auto;
+    border-bottom:1px solid var(--line2);background:rgba(0,255,65,.03);
+    padding:6px 14px;display:flex;gap:16px;font-size:10.5px;overflow-x:auto;
+    -webkit-overflow-scrolling:touch;}
+  .stat-item{display:flex;align-items:center;gap:6px;white-space:nowrap;flex:0 0 auto;}
+  .stat-item svg{width:14px;height:14px;flex:0 0 auto;}
+  .stat-item .label{color:var(--g2);opacity:.7;}
+  .stat-item .val{color:var(--g);font-weight:700;text-shadow:0 0 5px rgba(0,255,65,.4);
+    font-variant-numeric:tabular-nums;}
+  .bar-wrap{width:50px;height:6px;background:rgba(0,255,65,.1);border-radius:3px;
+    overflow:hidden;flex:0 0 auto;}
+  .bar-fill{height:100%;background:linear-gradient(90deg,var(--g2),var(--g));
+    border-radius:3px;transition:width .4s ease;box-shadow:0 0 6px rgba(0,255,65,.5);}
+  .bar-fill.warn{background:linear-gradient(90deg,var(--warn),#ff8800);
+    box-shadow:0 0 6px rgba(255,184,0,.5);}
+  .bar-fill.crit{background:linear-gradient(90deg,var(--err),#ff6666);
+    box-shadow:0 0 6px rgba(255,59,59,.5);}
+
+  /* ── session switcher bar ────────────────────────────────────── */
+  .sessbar{position:relative;z-index:10;display:flex;gap:5px;align-items:center;
+    padding:4px 14px;border-bottom:1px solid var(--line2);
+    background:rgba(0,255,65,.04);flex:0 0 auto;overflow-x:auto;
+    -webkit-overflow-scrolling:touch;min-height:30px;}
+  .sess-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;
+    border-radius:999px;border:1px solid var(--line);font-size:11px;
+    color:var(--g2);cursor:pointer;white-space:nowrap;background:transparent;
+    font-family:inherit;transition:.2s;}
+  .sess-chip:hover{border-color:var(--g);color:var(--g);}
+  .sess-chip.act{background:rgba(0,255,65,.15);color:var(--g);border-color:var(--g);
+    text-shadow:0 0 6px rgba(0,255,65,.6);box-shadow:0 0 10px rgba(0,255,65,.15);}
+  .sess-chip .sd{width:7px;height:7px;border-radius:50%;background:var(--g);
+    flex:none;box-shadow:0 0 6px var(--g);animation:pulse 2s ease-in-out infinite;}
+  .sess-chip.off .sd{background:#555;box-shadow:none;animation:none;}
+  .sess-chip.off{color:#555;}
+  .sess-new{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;
+    border:1px dashed rgba(0,255,65,.4);color:var(--g2);font-size:11px;cursor:pointer;
+    background:transparent;font-family:inherit;white-space:nowrap;transition:.2s;}
+  .sess-new:hover{border-color:var(--g);color:var(--g);border-style:solid;}
+
+  /* ── main content ────────────────────────────────────────────── */
+  main{position:relative;z-index:5;flex:1 1 auto;overflow-y:auto;
+    padding:10px 12px 8px;-webkit-overflow-scrolling:touch;}
+  .block{border:1px solid var(--line);border-radius:6px;margin-bottom:10px;
+    background:rgba(0,255,65,.025);overflow:hidden;
+    animation:blockIn .3s ease-out;}
+  @keyframes blockIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .bhead{display:flex;align-items:center;gap:8px;padding:6px 10px;
+    border-bottom:1px solid var(--line2);background:rgba(0,255,65,.05);}
+  .bcmd{flex:1;font-size:12px;word-break:break-all;
+    text-shadow:0 0 6px rgba(0,255,65,.5);}
+  .bcmd::before{content:"› ";color:var(--g2);opacity:.6;}
+  .bstat{font-size:9.5px;color:var(--g2);opacity:.85;flex:0 0 auto;
+    padding:2px 7px;border-radius:3px;background:rgba(0,255,65,.08);
+    border:1px solid var(--line2);letter-spacing:1px;}
+  .bstat.done{color:var(--g);border-color:var(--g);background:rgba(0,255,65,.12);
+    text-shadow:0 0 6px rgba(0,255,65,.6);}
+  .bstat.err{color:var(--err);border-color:rgba(255,59,59,.4);background:rgba(255,59,59,.1);}
+  .bstat.stopped{color:var(--warn);border-color:rgba(255,184,0,.4);background:rgba(255,184,0,.08);}
+  .bcopy{flex:0 0 auto;}
+  pre.out{margin:0;padding:10px;font-size:12.5px;line-height:1.5;white-space:pre-wrap;
+    word-break:break-word;max-height:55vh;overflow:auto;
+    text-shadow:0 0 4px rgba(0,255,65,.3);}
+  .empty-note{font-size:12px;color:var(--g2);opacity:.5;padding:20px 0;text-align:center;
+    animation:fadeIn .5s;}
+  @keyframes fadeIn{from{opacity:0}to{opacity:.5}}
+
+  /* ── footer ──────────────────────────────────────────────────── */
+  footer{position:relative;z-index:10;flex:0 0 auto;border-top:1px solid var(--line);
+    padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    background:linear-gradient(0deg,rgba(0,255,65,.06),transparent);
+    display:flex;align-items:center;gap:8px;}
+  .ps{color:var(--g2);flex:0 0 auto;text-shadow:0 0 6px rgba(0,255,65,.6);
+    animation:blink 1.2s steps(2) infinite;}
+  @keyframes blink{50%{opacity:.3}}
+  #inp{flex:1;background:rgba(0,0,0,.5);border:1px solid rgba(0,255,65,.3);
+    border-radius:6px;color:var(--g);font:inherit;font-size:16px;padding:12px;
+    outline:none;min-width:0;text-shadow:0 0 4px rgba(0,255,65,.3);
+    transition:.2s;}
+  #inp:focus{border-color:var(--g);box-shadow:0 0 12px rgba(0,255,65,.3),inset 0 0 8px rgba(0,255,65,.08);}
+  .send{flex:0 0 auto;}
+
+  /* ── files section ───────────────────────────────────────────── */
+  .sect-title{font-size:11px;color:var(--g2);opacity:.8;margin:14px 0 6px;
+    letter-spacing:2px;text-transform:uppercase;
+    border-bottom:1px solid var(--line2);padding-bottom:3px;
+    display:flex;align-items:center;gap:6px;}
+  .sect-title::before{content:"";width:3px;height:12px;background:var(--g);
+    border-radius:2px;box-shadow:0 0 6px var(--g);}
+  .upload-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  #fileInput{display:none;}
+  .fcard{border:1px solid var(--line);border-radius:6px;margin-bottom:8px;
+    background:rgba(0,255,65,.025);padding:8px 10px;display:flex;align-items:center;
+    gap:8px;flex-wrap:wrap;animation:blockIn .3s ease-out;}
+  .fname{flex:1;font-size:12.5px;word-break:break-all;
+    text-shadow:0 0 4px rgba(0,255,65,.4);min-width:0;}
+  .fname::before{content:"◆ ";color:var(--g2);opacity:.5;}
+  .fmeta{font-size:9.5px;color:var(--g2);opacity:.6;flex:0 0 auto;}
+  .fbtns{display:flex;gap:4px;flex:0 0 auto;flex-wrap:wrap;}
+  .editor-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;}
+  #fileName{flex:1;min-width:120px;background:rgba(0,0,0,.5);border:1px solid rgba(0,255,65,.3);
+    border-radius:4px;color:var(--g);font:inherit;font-size:13px;padding:6px 8px;outline:none;
+    text-shadow:0 0 4px rgba(0,255,65,.3);}
+  #fileName:focus{border-color:var(--g);box-shadow:0 0 8px rgba(0,255,65,.2);}
+  .code-area{width:100%;min-height:140px;background:rgba(0,0,0,.5);
+    border:1px solid var(--line2);border-radius:6px;color:var(--g);font:inherit;
+    font-size:13px;line-height:1.5;padding:10px;resize:vertical;outline:none;
+    white-space:pre;overflow-wrap:normal;overflow-x:auto;tab-size:4;
+    text-shadow:0 0 3px rgba(0,255,65,.2);}
+  .code-area:focus{border-color:var(--g);box-shadow:0 0 10px rgba(0,255,65,.2);}
+  .editor-actions{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;}
+  #statusMsg{font-size:11px;color:var(--g2);opacity:.7;min-height:14px;margin-top:4px;
+    text-shadow:0 0 4px rgba(0,255,65,.3);}
+  #statusMsg.err{color:var(--err);text-shadow:0 0 6px rgba(255,59,59,.5);}
+  .view[hidden]{display:none;}
+
+  /* ── glitch effect for title ─────────────────────────────────── */
+  .glitch{position:relative;}
+  .glitch::before,.glitch::after{content:attr(data-text);position:absolute;left:0;top:0;
+    width:100%;overflow:hidden;}
+  .glitch::before{color:var(--err);z-index:-1;animation:glitch1 3s infinite linear alternate-reverse;}
+  .glitch::after{color:#00ffff;z-index:-2;animation:glitch2 2s infinite linear alternate-reverse;}
+  @keyframes glitch1{0%,100%{clip-path:inset(0 0 90% 0);transform:translate(0)}
+    20%{clip-path:inset(40% 0 40% 0);transform:translate(-2px,0)}
+    40%{clip-path:inset(80% 0 0 0);transform:translate(2px,0)}
+    60%{clip-path:inset(20% 0 60% 0);transform:translate(-1px,0)}
+    80%{clip-path:inset(60% 0 20% 0);transform:translate(1px,0)}}
+  @keyframes glitch2{0%,100%{clip-path:inset(90% 0 0 0);transform:translate(0)}
+    25%{clip-path:inset(30% 0 50% 0);transform:translate(2px,0)}
+    50%{clip-path:inset(70% 0 10% 0);transform:translate(-2px,0)}
+    75%{clip-path:inset(10% 0 70% 0);transform:translate(1px,0)}}
+
+  @media(max-width:600px){pre.out{font-size:12px;}.code-area{font-size:12px;}
+    .stats-panel{gap:10px;font-size:9.5px;}.bar-wrap{width:36px;}}
+</style>
+</head>
+<body>
+<canvas id="matrix"></canvas>
+<div id="grid-bg"></div>
+<div id="scanbeam"></div>
+<div id="scanlines"></div>
+<div id="vignette"></div>
+
+<header>
+  <div class="tabs">
+    <button class="tab act" id="tabTerm" type="button">TERMINAL</button>
+    <button class="tab" id="tabFiles" type="button">FILES</button>
+  </div>
+  <span class="dot" id="dot"></span>
+  <span class="title glitch" id="vtitle" data-text="TERMINAL">TERMINAL</span>
+  <span class="sub" id="host">—</span>
+  <span class="spacer"></span>
+  <button class="ui stop" id="stopBtn" type="button" title="وەستاندنی ڕەن">STOP</button>
+  <button class="ui" id="clearBtn" type="button">CLEAR</button>
+</header>
+
+<!-- real-time system stats -->
+<div class="stats-panel" id="statsPanel">
+  <div class="stat-item">
+    <svg viewBox="0 0 64 64" fill="none"><rect x="10" y="12" width="44" height="30" rx="3" stroke="#00ff41" stroke-width="3" fill="none"/><rect x="26" y="28" width="12" height="8" fill="#00ff41" fill-opacity="0.3" stroke="#00ff41" stroke-width="1.5"/></svg>
+    <span class="label">CPU</span>
+    <div class="bar-wrap"><div class="bar-fill" id="bar-cpu" style="width:0%"></div></div>
+    <span class="val" id="val-cpu">0%</span>
+  </div>
+  <div class="stat-item">
+    <svg viewBox="0 0 64 64" fill="none"><rect x="12" y="14" width="40" height="26" rx="3" stroke="#00ff41" stroke-width="3" fill="none"/><rect x="16" y="18" width="32" height="7" rx="1" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/><rect x="16" y="27" width="32" height="7" rx="1" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/></svg>
+    <span class="label">RAM</span>
+    <div class="bar-wrap"><div class="bar-fill" id="bar-ram" style="width:0%"></div></div>
+    <span class="val" id="val-ram">0/0 GB</span>
+  </div>
+  <div class="stat-item">
+    <svg viewBox="0 0 64 64" fill="none"><ellipse cx="32" cy="32" rx="22" ry="8" stroke="#00ff41" stroke-width="3" fill="none"/><ellipse cx="32" cy="32" rx="11" ry="4" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/></svg>
+    <span class="label">DISK</span>
+    <div class="bar-wrap"><div class="bar-fill" id="bar-disk" style="width:0%"></div></div>
+    <span class="val" id="val-disk">0/0 GB</span>
+  </div>
+  <div class="stat-item">
+    <span class="label">UPTIME</span>
+    <span class="val" id="val-uptime">0s</span>
+  </div>
+</div>
+
+<!-- session switcher bar -->
+<div class="sessbar" id="sessbar"></div>
+
+<main id="main">
+  <div class="view" id="termView">
+    <div class="empty-note" id="termEmpty">تەرمیناڵ ئامادەیە — commandێک بنووسە و RUN بکە ↗</div>
+  </div>
+  <div class="view" id="filesView" hidden>
+    <div class="sect-title">⬆ ئەپڵۆدکردنی فایل</div>
+    <div class="upload-row">
+      <input type="file" id="fileInput" accept=".py">
+      <button class="ui pri" id="uploadBtn" type="button"> ئەپڵۆد فایل</button>
+    </div>
+    <div id="uploadStatus"></div>
+
+    <div class="sect-title">فایلەکان</div>
+    <div id="fileList"></div>
+    <div class="empty-note" id="fileEmpty">هێشتا فایلێک نییە — لە سەرەوە ئەپڵۆد بکە یان لە خوارەوە نووسە.</div>
+
+    <div class="sect-title">دەستکاری / پەیستکردن و ڕەن</div>
+    <div class="editor-bar">
+      فایل:
+      <input id="fileName" type="text" placeholder="ناوی فایل (وەک script.py)" autocomplete="off">
+      <button class="ui sm" id="newBtn" type="button">NUW</button>
+      <button class="ui sm" id="loadBtn" type="button">LOAD</button>
+    </div>
+    <textarea id="codeArea" class="code-area" spellcheck="false"
+      placeholder="کۆد لە دەرەوە پەیست بکە… یان ناوی فایلێک بنووسە و LOAD بکە بۆ دەستکاری."></textarea>
+    <div class="editor-actions">
+      <button class="ui pri" id="runBtn" type="button">▶ RUN</button>
+      <button class="ui" id="saveBtn" type="button">💾 SAVE</button>
+      <button class="ui" id="clearCodeBtn" type="button">CLEAR</button>
+    </div>
+    <div id="statusMsg"></div>
+  </div>
+</main>
+
+<footer>
+  <span class="ps">$</span>
+  <input id="inp" type="text" autocomplete="off" autocapitalize="off" autocorrect="off"
+         spellcheck="false" placeholder="command...">
+  <button class="ui send" id="sendBtn" type="button">RUN</button>
+</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+const main=$("main"), inp=$("inp"), dot=$("dot"), hostEl=$("host");
+let current=null, history=[], histIdx=-1;
+let activeSid=null, sessEs=null, sessReconnectTimer=null;
+let statsTimer=null;
+
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function scrollBottom(){ main.scrollTop=main.scrollHeight; }
+function setStatus(msg,err){
+  const el=$("statusMsg"); el.textContent=msg||"";
+  el.classList.toggle("err",!!err);
+}
+async function copyText(text,btn){
+  try{ await navigator.clipboard.writeText(text); }
+  catch(e){
+    const ta=document.createElement("textarea"); ta.value=text;
+    ta.style.position="fixed"; ta.style.opacity="0"; document.body.appendChild(ta);
+    ta.select(); try{ document.execCommand("copy"); }catch(_){} document.body.removeChild(ta);
+  }
+  btn.textContent="COPIED";
+  setTimeout(()=>btn.textContent="COPY",1200);
+}
+
+/* ── matrix rain canvas ── */
+(function(){
+  const c=$("matrix"), g=c.getContext("2d");
+  if(!c||!g)return;
+  const GLY="01ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜ<>[]{}/$#%&*+=ABC";
+  let W,H,cols,drops,fs=14;
+  function size(){W=c.width=innerWidth;H=c.height=innerHeight;
+    cols=Math.floor(W/fs);drops=new Array(cols).fill(0).map(()=>Math.random()*-H/fs);}
+  size(); addEventListener("resize",size);
+  let last=0;
+  function tick(t){
+    if(t-last>40){
+      last=t;
+      g.fillStyle="rgba(3,8,3,.08)"; g.fillRect(0,0,W,H);
+      g.font="700 "+fs+"px monospace";
+      for(let i=0;i<cols;i++){
+        const ch=GLY[(Math.random()*GLY.length)|0];
+        const y=drops[i]*fs;
+        const r=Math.random();
+        if(r<.03) g.fillStyle="rgba(0,255,65,.9)";
+        else if(r<.12) g.fillStyle="rgba(0,255,65,.6)";
+        else g.fillStyle="rgba(0,255,65,.3)";
+        g.fillText(ch,i*fs,y);
+        drops[i]=y>H&&Math.random()>.97?0:drops[i]+1;
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+
+/* ── stats polling ── */
+function updateStats(s){
+  const setBar=(id,val,warn,crit)=>{
+    const b=$(id);
+    b.style.width=Math.min(100,val)+"%";
+    b.classList.toggle("warn",warn);
+    b.classList.toggle("crit",crit);
+  };
+  if(s.cpu!==undefined){
+    $("val-cpu").textContent=s.cpu+"%";
+    setBar("bar-cpu",s.cpu,s.cpu>70,s.cpu>90);
+  }
+  if(s.ram_pct!==undefined){
+    $("val-ram").textContent=s.ram_used_gb+"/"+s.ram_total_gb+" GB";
+    setBar("bar-ram",s.ram_pct,s.ram_pct>70,s.ram_pct>90);
+  }
+  if(s.disk_pct!==undefined){
+    $("val-disk").textContent=s.disk_used_gb+"/"+s.disk_total_gb+" GB";
+    setBar("bar-disk",s.disk_pct,s.disk_pct>70,s.disk_pct>90);
+  }
+  if(s.uptime!==undefined){
+    const m=Math.floor(s.uptime/60), s2=s.uptime%60;
+    $("val-uptime").textContent=m+"m "+s2+"s";
+  }
+}
+function startStats(){
+  if(statsTimer) clearInterval(statsTimer);
+  fetch("/terminal/api/stats").then(r=>r.json()).then(updateStats).catch(()=>{});
+  statsTimer=setInterval(()=>{
+    fetch("/terminal/api/stats").then(r=>r.json()).then(updateStats).catch(()=>{});
+  },3000);
+}
+
+/* ── blocks ── */
+function clearTermDisplay(){
+  $("termView").innerHTML='<div class="empty-note" id="termEmpty">தرمیناڵ ئامادەیە — commandێک بنووسە و RUN بکە ↗</div>';
+  current=null;
+}
+function newBlock(cmd){
+  const empty=$("termEmpty"); if(empty) empty.remove();
+  const div=document.createElement("div"); div.className="block";
+  div.innerHTML=`<div class="bhead"><span class="bcmd">${esc(cmd)}</span>
+    <span class="bstat" data-stat>RUNNING</span>
+    <button class="ui bcopy" data-copy>COPY</button></div>
+    <pre class="out empty" data-out>running…</pre>`;
+  $("termView").appendChild(div); current=div.querySelector("[data-out]");
+  scrollBottom();
+  return div;
+}
+function appendOut(text){
+  if(!current)return;
+  current.textContent+=text;
+  current.classList.remove("empty"); scrollBottom();
+  const t=current.textContent.trimEnd();
+  if(t.endsWith("# ")||t.endsWith("$ ")){
+    const block=current.closest(".block");
+    if(block){
+      const stat=block.querySelector("[data-stat]");
+      if(stat.textContent==="RUNNING"){ stat.textContent="DONE"; stat.classList.add("done"); }
+    }
+  }
+}
+function setStat(div,stat){
+  const el=div.querySelector("[data-stat]");
+  el.textContent=stat; el.classList.remove("done","err","stopped");
+  if(stat==="DONE") el.classList.add("done");
+  if(stat==="ERROR") el.classList.add("err");
+  if(stat==="STOPPED") el.classList.add("stopped");
+}
+
+function processEvent(ev){
+  if(!ev)return;
+  if(ev.t==="cmd"){
+    newBlock(ev.cmd);
+    setStat($("termView").lastElementChild,"RUNNING");
+  } else if(ev.t==="out"){
+    appendOut(ev.d);
+  } else if(ev.t==="done"){
+    if(current){
+      const block=current.closest(".block");
+      if(block && block.querySelector("[data-stat]").textContent==="RUNNING")
+        setStat(block,"DONE");
+    }
+  } else if(ev.t==="clear"){
+    clearTermDisplay();
+  } else if(ev.t==="status"){
+    if(ev.status==="stopped" && current){
+      setStat(current.closest(".block"),"STOPPED");
+    }
+  }
+}
+
+/* ── SSE ── */
+function connectSSE(sid){
+  if(sessEs){ try{sessEs.close();}catch(_){} }
+  sessEs=new EventSource("/terminal/api/sessions/"+sid+"/stream");
+  sessEs.onmessage=e=>{ try{ processEvent(JSON.parse(e.data)); }catch(_){} };
+  sessEs.onopen=()=>{ dot.classList.remove("off"); };
+  sessEs.onerror=()=>{
+    dot.classList.add("off");
+    if(sessReconnectTimer) clearTimeout(sessReconnectTimer);
+    sessReconnectTimer=setTimeout(()=>{ if(activeSid) connectSSE(activeSid); },2500);
+  };
+}
+
+/* ── sessions ── */
+async function fetchSessions(){
+  try{ const r=await fetch("/terminal/api/sessions",{cache:"no-store"});
+    return (await r.json()).sessions||[]; }catch(_){ return []; }
+}
+async function createSession(){
+  try{
+    const r=await fetch("/terminal/api/sessions/new",{method:"POST"});
+    const j=await r.json();
+    if(j.ok){ activeSid=j.id;
+      try{ localStorage.setItem("wt_last_sid",activeSid); }catch(_){}
+      await refreshSessions(); attachSession(activeSid); return true; }
+  }catch(_){}
+  return false;
+}
+function attachSession(sid){
+  activeSid=sid;
+  try{ localStorage.setItem("wt_last_sid",sid); }catch(_){}
+  clearTermDisplay(); connectSSE(sid);
+  fetch("/terminal/api/sessions/"+sid+"/history",{cache:"no-store"})
+    .then(r=>r.json()).then(j=>{ if(j.ok){ history=j.history||[]; histIdx=history.length; } }).catch(()=>{});
+  refreshSessions();
+}
+async function refreshSessions(){
+  const sessions=await fetchSessions();
+  const bar=$("sessbar");
+  bar.innerHTML=sessions.map(s=>`
+    <button class="sess-chip ${s.id===activeSid?'act':''} ${s.running?'':'off'}" data-sid="${s.id}" type="button">
+      <span class="sd"></span>${s.id}
+    </button>`).join('')+'<button class="sess-new" id="sessNew" type="button">+ NEW</button>';
+  bar.querySelectorAll(".sess-chip").forEach(b=>{
+    b.addEventListener("click",()=>attachSession(b.dataset.sid));
+  });
+  $("sessNew").addEventListener("click",createSession);
+  if(activeSid){
+    const s=sessions.find(x=>x.id===activeSid);
+    dot.classList.toggle("off", !s || !s.running);
+  }
+}
+
+/* ── run ── */
+async function run(){
+  const cmd=inp.value.trim(); if(!cmd)return;
+  if(!activeSid){ await createSession(); }
+  if(history[history.length-1]!==cmd) history.push(cmd);
+  histIdx=history.length; inp.value="";
+  newBlock(cmd); setStat($("termView").lastElementChild,"RUNNING");
+  try{
+    const r=await fetch("/terminal/api/sessions/"+activeSid+"/cmd",{method:"POST",
+      headers:{"Content-Type":"application/json"}, body:JSON.stringify({cmd})});
+    const j=await r.json();
+    if(!j.ok) setStat($("termView").lastElementChild,"ERROR");
+  }catch(e){ setStat($("termView").lastElementChild,"ERROR"); }
+}
+inp.addEventListener("keydown",e=>{
+  if(e.key==="Enter"){ e.preventDefault(); run(); }
+  else if(e.key==="ArrowUp"){ e.preventDefault();
+    if(history.length){ histIdx=Math.max(0,histIdx-1); inp.value=history[histIdx]||""; } }
+  else if(e.key==="ArrowDown"){ e.preventDefault();
+    if(history.length){ histIdx=Math.min(history.length,histIdx+1); inp.value=history[histIdx]||""; } }
+});
+$("sendBtn").addEventListener("click",run);
+
+/* ── STOP ── */
+$("stopBtn").addEventListener("click",async()=>{
+  if(!activeSid){ setStatus("هیچ sessionێک چالاک نییە",true); return; }
+  if(!confirm("دەتەوێت sessionی "+activeSid+" بوەستێنیت؟\n(چەند sessionێکی تر ئەگەر هەبن، بەردەوام دەبن)")) return;
+  $("stopBtn").disabled=true;
+  try{
+    await fetch("/terminal/api/sessions/"+activeSid+"/stop",{method:"POST"});
+    setStatus("✓ sessionی "+activeSid+" بوەستێندرا");
+    if(current){ const block=current.closest(".block"); if(block) setStat(block,"STOPPED"); }
+  }catch(e){ setStatus("STOP سەرکەوتوو نەبوو",true); }
+  setTimeout(()=>$("stopBtn").disabled=false,500);
+  refreshSessions();
+});
+
+/* ── CLEAR ── */
+$("clearBtn").addEventListener("click",async()=>{
+  if(!activeSid)return;
+  try{ await fetch("/terminal/api/sessions/"+activeSid+"/clear",{method:"POST"}); }catch(_){}
+  clearTermDisplay();
+});
+
+main.addEventListener("click",e=>{
+  const b=e.target.closest("[data-copy]"); if(!b)return;
+  const out=b.closest(".block").querySelector("[data-out]");
+  copyText(out.textContent,b);
+});
+
+/* ── tabs ── */
+function switchTab(which){
+  const isTerm=which==="term";
+  $("tabTerm").classList.toggle("act",isTerm);
+  $("tabFiles").classList.toggle("act",!isTerm);
+  $("termView").hidden=!isTerm;
+  $("filesView").hidden=isTerm;
+  $("vtitle").textContent=isTerm?"TERMINAL":"FILES";
+  $("vtitle").setAttribute("data-text",isTerm?"TERMINAL":"FILES");
+  if(isTerm) scrollBottom();
+  if(!isTerm) refreshFiles();
+}
+$("tabTerm").addEventListener("click",()=>switchTab("term"));
+$("tabFiles").addEventListener("click",()=>switchTab("files"));
+
+/* ── mobile resilience ── */
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden && activeSid){
+    if(sessEs){ try{sessEs.close();}catch(_){} }
+    connectSSE(activeSid);
+  }
+});
+window.addEventListener("online",()=>{
+  if(activeSid){ if(sessEs){ try{sessEs.close();}catch(_){} } connectSSE(activeSid); }
+});
+
+/* ── file upload ── */
+$("uploadBtn").addEventListener("click",()=>$("fileInput").click());
+$("fileInput").addEventListener("change",async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  $("uploadBtn").disabled=true;
+  $("uploadStatus").innerHTML='<span style="color:var(--g2)">ऐپلۆد…</span>';
+  try{
+    const buf=await f.arrayBuffer();
+    let bin=""; const bytes=new Uint8Array(buf);
+    for(let i=0;i<bytes.length;i++) bin+=String.fromCharCode(bytes[i]);
+    const b64=btoa(bin);
+    const r=await fetch("/terminal/api/upload",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name:f.name, content:b64})});
+    const j=await r.json();
+    if(j.ok){ $("uploadStatus").innerHTML='<span style="color:var(--g)">✓ '+esc(f.name)+' ئەپڵۆد کرا</span>'; refreshFiles(); }
+    else $("uploadStatus").innerHTML='<span style="color:var(--err)">ئەپڵۆد سەرکەوتوو نەبوو</span>';
+  }catch(err){ $("uploadStatus").innerHTML='<span style="color:var(--err)"> Error: '+esc(String(err))+'</span>'; }
+  $("fileInput").value=""; $("uploadBtn").disabled=false;
+});
+
+/* ── file list ── */
+async function refreshFiles(){
+  try{
+    const r=await fetch("/terminal/api/files",{cache:"no-store"});
+    const j=await r.json();
+    const files=j.files||[];
+    const list=$("fileList");
+    $("fileEmpty").style.display=files.length?"none":"block";
+    list.innerHTML=files.map(f=>`
+      <div class="fcard">
+        <span class="fname">${esc(f.name)}</span>
+        <span class="fmeta">${f.size} B</span>
+        <span class="fbtns">
+          <button class="ui sm pri" data-act="run" data-name="${esc(f.name)}">▶ RUN</button>
+          <button class="ui sm" data-act="edit" data-name="${esc(f.name)}">EDIT</button>
+          <button class="ui sm" data-act="del" data-name="${esc(f.name)}">DEL</button>
+        </span>
+      </div>`).join("");
+    list.querySelectorAll("button[data-act]").forEach(b=>{
+      b.addEventListener("click",()=>handleFileAct(b.dataset.act,b.dataset.name));
+    });
+  }catch(_){}
+}
+async function handleFileAct(act,name){
+  if(act==="run"){
+    if(!activeSid){ await createSession(); }
+    const cmd="python3 /data/webterm-files/"+name;
+    newBlock(cmd); setStat($("termView").lastElementChild,"RUNNING");
+    switchTab("term");
+    try{
+      const r=await fetch("/terminal/api/sessions/"+activeSid+"/cmd",{method:"POST",
+        headers:{"Content-Type":"application/json"}, body:JSON.stringify({cmd})});
+      const j=await r.json();
+      if(!j.ok) setStat($("termView").lastElementChild,"ERROR");
+    }catch(e){ setStat($("termView").lastElementChild,"ERROR"); }
+  } else if(act==="edit"){
+    $("fileName").value=name;
+    try{
+      const r=await fetch("/terminal/api/file?name="+encodeURIComponent(name));
+      const j=await r.json();
+      if(j.ok){ $("codeArea").value=j.content||""; setStatus("فایلەکە load کرا — دەتوانیت دەستکاری بکەیت."); }
+      else setStatus("load سەرکەوتوو نەبوو",true);
+    }catch(e){ setStatus("Error loading file",true); }
+  } else if(act==="del"){
+    if(!confirm("دەتەوێت "+name+" بسڕیتەوە؟")) return;
+    try{
+      const r=await fetch("/terminal/api/delete-file",{method:"POST",
+        headers:{"Content-Type":"application/json"}, body:JSON.stringify({name})});
+      const j=await r.json();
+      if(j.ok){ setStatus("✓ "+name+" بسڕایەوە"); refreshFiles(); }
+      else setStatus("سڕینەوە سەرکەوتوو نەبوو",true);
+    }catch(e){ setStatus("Error deleting",true); }
+  }
+}
+
+/* ── editor ── */
+$("newBtn").addEventListener("click",()=>{
+  $("fileName").value=""; $("codeArea").value="";
+  setStatus("نووسینەوەی فایلی نوێ — ناوی بنووسە و کۆد بنووسە.");
+});
+$("loadBtn").addEventListener("click",async()=>{
+  const name=$("fileName").value.trim();
+  if(!name){ setStatus("ناوی فایل بنووسە",true); return; }
+  try{
+    const r=await fetch("/terminal/api/file?name="+encodeURIComponent(name));
+    const j=await r.json();
+    if(j.ok){ $("codeArea").value=j.content||""; setStatus("✓ "+name+" load کرا."); }
+    else setStatus("فایلەکە نییە یان load نەکرا",true);
+  }catch(e){ setStatus("Error loading",true); }
+});
+$("runBtn").addEventListener("click",async()=>{
+  const code=$("codeArea").value;
+  if(!code.trim()){ setStatus("کۆد بنووسە یان LOAD بکە",true); return; }
+  const name=$("fileName").value.trim()||"";
+  try{
+    const r=await fetch("/terminal/api/run-code",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({code, name})});
+    const j=await r.json();
+    if(j.ok){
+      if(!activeSid){ await createSession(); }
+      const cmd="python3 /data/webterm-files/"+j.saved_as;
+      newBlock(cmd); setStat($("termView").lastElementChild,"RUNNING");
+      switchTab("term");
+      try{ await fetch("/terminal/api/sessions/"+activeSid+"/cmd",{method:"POST",
+        headers:{"Content-Type":"application/json"}, body:JSON.stringify({cmd})}); }catch(_){}
+      if(j.saved_as) $("fileName").value=j.saved_as;
+      setStatus("▶ ڕەن دەست پێکرد: "+cmd);
+      refreshFiles();
+    } else setStatus(j.error||"ڕەن سەرکەوتوو نەبوو",true);
+  }catch(e){ setStatus("Error running",true); }
+});
+$("saveBtn").addEventListener("click",async()=>{
+  const code=$("codeArea").value;
+  const name=$("fileName").value.trim();
+  if(!name){ setStatus("ناوی فایل بنووسە بۆ خەزنکردن",true); return; }
+  try{
+    const r=await fetch("/terminal/api/save-file",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name, content:code})});
+    const j=await r.json();
+    if(j.ok){ setStatus("✓ "+name+" خەزن کرا"); refreshFiles(); }
+    else setStatus("خەزنکردن سەرکەوتوو نەبوو",true);
+  }catch(e){ setStatus("Error saving",true); }
+});
+$("clearCodeBtn").addEventListener("click",()=>{ $("codeArea").value=""; setStatus(""); });
+
+/* ── init ── */
+fetch("/terminal/api/info").then(r=>r.json()).then(d=>{
+  hostEl.textContent=d.host+" · pid "+d.pid;
+}).catch(()=>{});
+
+async function init(){
+  let sid=null;
+  try{ sid=localStorage.getItem("wt_last_sid"); }catch(_){}
+  const sessions=await fetchSessions();
+  let target=null;
+  if(sid && sessions.find(s=>s.id===sid && s.running)) target=sid;
+  else {
+    const running=sessions.filter(s=>s.running);
+    if(running.length) target=running[running.length-1].id;
+    else if(sessions.length) target=sessions[sessions.length-1].id;
+  }
+  if(target) attachSession(target);
+  else await createSession();
+}
+init();
+startStats();
+</script>
+</body>
+</html>
+"""
+
+
+# ── HTTP handlers ────────────────────────────────────────────────────────
+def _read_json(handler):
+    length = int(handler.headers.get("Content-Length", 0))
+    body = handler.rfile.read(length) if length else b"{}"
+    try:
+        return json.loads(body)
+    except Exception:
+        return {}
+
+
+def _send_json(handler, code, obj):
+    body = json.dumps(obj).encode()
+    handler.send_response(code)
+    handler.send_header("Content-Type", "application/json")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def handle_get(handler, path):
+    if path in ("/terminal", "/terminal/", "/terminal/index.html"):
+        body = HTML.encode("utf-8")
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/html; charset=utf-8")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        handler.end_headers()
+        if handler.command != "HEAD":
+            handler.wfile.write(body)
+        return True
+
+    if path == "/terminal/api/info":
+        info = {"host": socket.gethostname(), "pid": os.getpid(),
+                "port": 8080, "path": "/terminal",
+                "sessions_dir": SESSIONS_DIR, "files_dir": FILE_DIR,
+                "tmux": TMUX, "uptime": round(time.time() - _START)}
+        _send_json(handler, 200, info)
+        return True
+
+    if path == "/terminal/api/stats":
+        _send_json(handler, 200, get_system_stats())
+        return True
+
+    if path == "/terminal/api/sessions":
+        _send_json(handler, 200, {"sessions": _manager.list()})
+        return True
+
+    if path.endswith("/stream") and "/sessions/" in path:
+        sid, action = _parse_session_path(path)
+        if sid:
+            s = _manager.get(sid)
+            if s and s.is_running():
+                handler.send_response(200)
+                handler.send_header("Content-Type", "text/event-stream")
+                handler.send_header("Cache-Control", "no-cache")
+                handler.send_header("Connection", "keep-alive")
+                handler.end_headers()
+                handler.wfile.write(b": connected\n\n")
+                handler.wfile.flush()
+                for line in s.get_output_lines():
+                    line = line.strip()
+                    if line:
+                        handler.wfile.write(("data: " + line + "\n\n").encode("utf-8"))
+                        handler.wfile.flush()
+                q = s.add_subscriber()
+                try:
+                    while True:
+                        try:
+                            chunk = q.get(timeout=15)
+                        except queue.Empty:
+                            handler.wfile.write(b": ping\n\n")
+                            handler.wfile.flush()
+                            continue
+                        handler.wfile.write(("data: " + chunk + "\n\n").encode("utf-8"))
+                        handler.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    pass
+                finally:
+                    s.remove_subscriber(q)
+                return True
+            elif s:
+                _send_json(handler, 200, {"ok": False, "error": "session not running"})
+                return True
+
+    if path.endswith("/history") and "/sessions/" in path:
+        sid, action = _parse_session_path(path)
+        if sid:
+            s = _manager.get(sid)
+            if s:
+                _send_json(handler, 200, {"ok": True, "history": s.get_history()})
+                return True
+
+    if path.endswith("/output") and "/sessions/" in path:
+        sid, action = _parse_session_path(path)
+        if sid:
+            s = _manager.get(sid)
+            if s:
+                events = []
+                for line in s.get_output_lines():
+                    line = line.strip()
+                    if line:
+                        try: events.append(json.loads(line))
+                        except Exception: pass
+                _send_json(handler, 200, {"ok": True, "events": events})
+                return True
+
+    if path == "/terminal/api/files":
+        _send_json(handler, 200, {"files": list_files()})
+        return True
+
+    if path == "/terminal/api/file":
+        from urllib.parse import urlparse, parse_qs
+        qs = parse_qs(urlparse(handler.path).query)
+        name = (qs.get("name") or [""])[0]
+        content = read_file(name)
+        if content is None:
+            _send_json(handler, 404, {"ok": False, "error": "not found"})
+        else:
+            _send_json(handler, 200, {"ok": True, "name": _sanitize(name), "content": content})
+        return True
+
+    return False
+
+
+def handle_post(handler, path):
+    if path == "/terminal/api/sessions/new":
+        s = _manager.create()
+        _send_json(handler, 200, {"ok": True, "id": s.id})
+        return True
+
+    sid, action = _parse_session_path(path)
+    if sid and action:
+        s = _manager.get(sid)
+        if not s:
+            _send_json(handler, 404, {"ok": False, "error": "session not found"})
+            return True
+        if action == "cmd":
+            data = _read_json(handler)
+            ok = s.send_cmd(data.get("cmd", "").rstrip("\n"))
+            _send_json(handler, 200 if ok else 500, {"ok": ok})
+            return True
+        if action == "interrupt":
+            _send_json(handler, 200, {"ok": s.interrupt()})
+            return True
+        if action == "stop":
+            _send_json(handler, 200, {"ok": s.stop()})
+            return True
+        if action == "clear":
+            _send_json(handler, 200, {"ok": s.clear()})
+            return True
+        if action == "delete":
+            _send_json(handler, 200, {"ok": _manager.delete(sid)})
+            return True
+
+    if path == "/terminal/api/upload":
+        data = _read_json(handler)
+        ok = upload_file(data.get("name", ""), data.get("content", ""))
+        _send_json(handler, 200 if ok else 500, {"ok": ok})
+        return True
+
+    if path == "/terminal/api/save-file":
+        data = _read_json(handler)
+        ok = save_file(data.get("name", ""), data.get("content", ""))
+        _send_json(handler, 200 if ok else 500, {"ok": ok})
+        return True
+
+    if path == "/terminal/api/delete-file":
+        data = _read_json(handler)
+        ok = delete_file(data.get("name", ""))
+        _send_json(handler, 200 if ok else 404, {"ok": ok})
+        return True
+
+    if path == "/terminal/api/run-code":
+        data = _read_json(handler)
+        code = data.get("code", "")
+        name = data.get("name", "")
+        if not code.strip():
+            _send_json(handler, 400, {"ok": False, "error": "no code"})
+            return True
+        ok, saved = run_code(code, name)
+        if ok:
+            _send_json(handler, 200, {"ok": True, "saved_as": saved, "cmd": "python3 %s" % _file_path(saved)})
+        else:
+            _send_json(handler, 500, {"ok": False, "error": "save failed"})
+        return True
+
+    return False

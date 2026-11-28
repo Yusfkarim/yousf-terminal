@@ -1,0 +1,1 @@
+{"routes":[{"path":"/","title":"Server Agent launcher"},{"path":"/login","title":"Login"},{"path":"/logout","title":"Logout"},{"path":"/kilo-desktop/","title":"Kilo Desktop"},{"path":"/codex-web/","title":"Codex Web"},{"path":"/tool-antigravity/","title":"Antigravity CLI"},{"path":"/tool-deepseek/","title":"DeepSeek Harness"},{"path":"/tool-cursor/","title":"Cursor Web"}]}
