@@ -547,12 +547,21 @@ HTML = r"""<!DOCTYPE html>
     border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;
     font-size:12px;letter-spacing:1px;flex:0 0 auto;flex-wrap:wrap;
     background:linear-gradient(180deg,rgba(0,255,65,.06),transparent);}
-  .tabs{display:flex;gap:3px;flex:0 0 auto;}
+  .tabs{display:flex;gap:6px;flex:0 0 auto;}
   .tab{background:transparent;color:var(--g2);border:1px solid var(--line2);
-    border-radius:4px;padding:5px 11px;font:inherit;font-size:11px;cursor:pointer;
-    transition:.2s;position:relative;}
-  .tab.act{background:rgba(0,255,65,.12);color:var(--g);border-color:var(--g);
-    text-shadow:0 0 8px rgba(0,255,65,.7);box-shadow:0 0 12px rgba(0,255,65,.15);}
+    border-radius:8px;padding:8px 18px;font:inherit;font-size:12.5px;font-weight:700;
+    letter-spacing:1.5px;cursor:pointer;transition:.2s;position:relative;overflow:hidden;
+    display:inline-flex;align-items:center;gap:7px;}
+  .tab:hover{border-color:var(--g);color:var(--g);}
+  .tab.act{color:#03110a;border-color:transparent;
+    background:linear-gradient(135deg,#00ff41,#00b324);
+    text-shadow:0 1px 0 rgba(255,255,255,.25);
+    box-shadow:0 0 0 1px rgba(0,255,65,.5),0 6px 18px rgba(0,255,65,.4),inset 0 1px 0 rgba(255,255,255,.3);
+    animation:tabglow 2.5s ease-in-out infinite;}
+  @keyframes tabglow{0%,100%{box-shadow:0 0 0 1px rgba(0,255,65,.5),0 6px 18px rgba(0,255,65,.4),inset 0 1px 0 rgba(255,255,255,.3)}
+    50%{box-shadow:0 0 0 1px rgba(0,255,65,.8),0 8px 26px rgba(0,255,65,.6),inset 0 1px 0 rgba(255,255,255,.35)}}
+  .tab svg{width:15px;height:15px;flex:0 0 auto;}
+  .tab.act svg{stroke:#03110a}
   .dot{width:9px;height:9px;border-radius:50%;background:var(--g);
     box-shadow:0 0 10px var(--g);flex:0 0 auto;animation:pulse 2s ease-in-out infinite;}
   .dot.off{background:#555;box-shadow:none;animation:none;}
@@ -576,20 +585,21 @@ HTML = r"""<!DOCTYPE html>
     box-shadow:0 0 10px rgba(0,255,65,.2);}
   button.ui.pri:hover{background:rgba(0,255,65,.28);box-shadow:0 0 16px rgba(0,255,65,.35);}
 
-  /* ── stats panel (compact & aligned) ────────────────────── */
+  /* ── stats panel (clean & aligned, no overflow) ───────── */
   .stats-panel{position:relative;z-index:10;flex:0 0 auto;
     border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(0,255,65,.07),rgba(0,255,65,.02));
-    padding:6px 10px;display:flex;gap:8px;align-items:stretch;overflow-x:auto;
+    padding:7px 10px;display:flex;gap:8px;align-items:stretch;overflow-x:auto;
     -webkit-overflow-scrolling:touch;}
-  .stat-item{display:flex;flex-direction:column;gap:3px;min-width:104px;flex:1 1 auto;
-    padding:6px 10px;border-radius:7px;background:rgba(0,0,0,.32);border:1px solid var(--line2);
-    transition:.2s;}
+  .stat-item{display:flex;flex-direction:column;gap:4px;flex:1 0 118px;min-width:0;
+    padding:6px 10px;border-radius:7px;background:rgba(0,0,0,.34);border:1px solid var(--line2);
+    overflow:hidden;}
+  .stat-top{display:flex;align-items:center;gap:6px;}
   .stat-item svg{width:14px;height:14px;flex:0 0 auto;}
-  .stat-row{display:flex;align-items:center;gap:6px;}
   .stat-item .label{color:var(--g2);font-size:9.5px;font-weight:700;letter-spacing:1.2px;opacity:.85;
-    text-transform:uppercase;}
-  .stat-item .val{color:var(--g);font-weight:800;font-size:12px;text-shadow:0 0 6px rgba(0,255,65,.55);
-    font-variant-numeric:tabular-nums;margin-left:auto;letter-spacing:.3px;}
+    text-transform:uppercase;white-space:nowrap;}
+  .stat-item .val{color:var(--g);font-weight:800;font-size:11.5px;text-shadow:0 0 6px rgba(0,255,65,.55);
+    font-variant-numeric:tabular-nums;margin-left:auto;white-space:nowrap;letter-spacing:.2px;
+    max-width:62%;overflow:hidden;text-overflow:ellipsis;}
   .bar-wrap{width:100%;height:5px;background:rgba(0,255,65,.1);border-radius:3px;
     overflow:hidden;flex:0 0 auto;}
   .bar-fill{height:100%;background:linear-gradient(90deg,var(--g2),var(--g));
@@ -604,13 +614,19 @@ HTML = r"""<!DOCTYPE html>
     padding:4px 14px;border-bottom:1px solid var(--line2);
     background:rgba(0,255,65,.04);flex:0 0 auto;overflow-x:auto;
     -webkit-overflow-scrolling:touch;min-height:30px;}
-  .sess-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px 3px 10px;
+  .sess-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 8px 4px 11px;
     border-radius:999px;border:1px solid var(--line);font-size:11px;
     color:var(--g2);cursor:pointer;white-space:nowrap;background:transparent;
-    font-family:inherit;transition:.2s;}
+    font-family:inherit;transition:.2s;position:relative;overflow:hidden;}
+  .sess-chip::before{content:"";position:absolute;left:-40%;top:0;height:100%;width:40%;
+    background:linear-gradient(90deg,transparent,rgba(0,255,65,.16),transparent);
+    transform:skewX(-18deg);opacity:0;transition:.3s;}
   .sess-chip:hover{border-color:var(--g);color:var(--g);}
+  .sess-chip:hover::before{opacity:1;left:130%;}
   .sess-chip.act{background:rgba(0,255,65,.15);color:var(--g);border-color:var(--g);
     text-shadow:0 0 6px rgba(0,255,65,.6);box-shadow:0 0 10px rgba(0,255,65,.15);}
+  .sess-chip.act::before{opacity:.6;animation:schip 3s linear infinite;}
+  @keyframes schip{0%{left:-40%}100%{left:130%}}
   .sess-chip .sd{margin-left:1px}
   .sess-chip .sd{width:7px;height:7px;border-radius:50%;background:var(--g);
     flex:none;box-shadow:0 0 6px var(--g);animation:pulse 2s ease-in-out infinite;}
@@ -632,9 +648,16 @@ HTML = r"""<!DOCTYPE html>
   main{position:relative;z-index:5;flex:1 1 auto;overflow-y:auto;
     padding:10px 12px 8px;-webkit-overflow-scrolling:touch;}
   .block{border:1px solid var(--line);border-radius:6px;margin-bottom:10px;
-    background:rgba(0,255,65,.025);overflow:hidden;
-    animation:blockIn .3s ease-out;}
-  @keyframes blockIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+    background:rgba(0,255,65,.025);overflow:hidden;position:relative;
+    border-left:3px solid var(--g);
+    animation:blockIn .3s ease-out,blockGlow 2.4s ease-in-out infinite;}
+  @keyframes blockIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+  @keyframes blockGlow{0%,100%{box-shadow:0 0 0 rgba(0,255,65,0)}
+    50%{box-shadow:0 0 14px rgba(0,255,65,.25),inset 0 0 12px rgba(0,255,65,.04)}}
+  .block::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;
+    background:linear-gradient(90deg,transparent,var(--g),transparent);
+    opacity:0;animation:topscan 3.2s ease-in-out infinite;pointer-events:none;}
+  @keyframes topscan{0%{top:0;opacity:0}10%{opacity:.7}100%{top:100%;opacity:0}}
   .bhead{display:flex;align-items:center;gap:8px;padding:6px 10px;
     border-bottom:1px solid var(--line2);background:rgba(0,255,65,.05);}
   .bcmd{flex:1;font-size:12px;word-break:break-all;font-weight:700;
@@ -652,8 +675,11 @@ HTML = r"""<!DOCTYPE html>
   .bstat.stopped{color:var(--warn);border-color:rgba(255,184,0,.4);background:rgba(255,184,0,.08);}
   .bcopy{flex:0 0 auto;}
   pre.out{margin:0;padding:10px;font-size:12.5px;line-height:1.5;white-space:pre-wrap;
-    word-break:break-word;max-height:55vh;overflow:auto;
+    word-break:break-word;max-height:55vh;overflow:auto;position:relative;
     text-shadow:0 0 4px rgba(0,255,65,.3);}
+  pre.out.running::after{content:"▋";display:inline-block;color:var(--g);margin-left:1px;
+    animation:tcursor .8s steps(2) infinite;text-shadow:0 0 8px var(--g);}
+  @keyframes tcursor{0%,50%{opacity:1}50.01%,100%{opacity:0}}
   .empty-note{font-size:12px;color:var(--g2);opacity:.5;padding:20px 0;text-align:center;
     animation:fadeIn .5s;}
   @keyframes fadeIn{from{opacity:0}to{opacity:.5}}
@@ -671,7 +697,20 @@ HTML = r"""<!DOCTYPE html>
     outline:none;min-width:0;text-shadow:0 0 4px rgba(0,255,65,.3);
     transition:.2s;}
   #inp:focus{border-color:var(--g);box-shadow:0 0 12px rgba(0,255,65,.3),inset 0 0 8px rgba(0,255,65,.08);}
-  .send{flex:0 0 auto;}
+  .send{flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;cursor:pointer;
+    font:inherit;font-size:14px;font-weight:700;letter-spacing:1.5px;color:#03110a;
+    padding:13px 24px;border:none;border-radius:8px;cursor:pointer;
+    background:linear-gradient(135deg,#00ff41,#00b324);
+    box-shadow:0 0 0 1px rgba(0,255,65,.4),0 6px 18px rgba(0,255,65,.35),inset 0 1px 0 rgba(255,255,255,.25);
+    text-shadow:0 1px 0 rgba(255,255,255,.2);
+    transition:transform .15s,box-shadow .2s;position:relative;overflow:hidden;}
+  .send::before{content:"";position:absolute;left:-60%;top:0;height:100%;width:45%;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);
+    transform:skewX(-20deg);animation:sendshine 4s linear infinite;}
+  @keyframes sendshine{0%{left:-60%}100%{left:130%}}
+  .send:hover{transform:translateY(-2px);
+    box-shadow:0 0 0 1px rgba(0,255,65,.6),0 10px 26px rgba(0,255,65,.5),inset 0 1px 0 rgba(255,255,255,.3);}
+  .send:active{transform:translateY(0) scale(.98);}
 
   /* ── files section ───────────────────────────────────────────── */
   .sect-title{font-size:11px;color:var(--g2);opacity:.8;margin:14px 0 6px;
@@ -717,7 +756,32 @@ HTML = r"""<!DOCTYPE html>
     white-space:pre;overflow-wrap:normal;overflow-x:auto;tab-size:4;
     text-shadow:0 0 3px rgba(0,255,65,.2);}
   .code-area:focus{border-color:var(--g);box-shadow:0 0 10px rgba(0,255,65,.2);}
-  .editor-actions{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;}
+  .editor-actions{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;}
+  /* big, beautiful editor action buttons (like upload) */
+  .act-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;
+    font:inherit;font-size:13px;font-weight:700;letter-spacing:1px;color:#03110a;
+    padding:12px 26px;border:none;border-radius:9px;cursor:pointer;
+    background:linear-gradient(135deg,#00ff41,#00b324);
+    box-shadow:0 0 0 1px rgba(0,255,65,.4),0 6px 18px rgba(0,255,65,.35),inset 0 1px 0 rgba(255,255,255,.25);
+    text-shadow:0 1px 0 rgba(255,255,255,.2);
+    transition:transform .15s,box-shadow .2s;position:relative;overflow:hidden;}
+  .act-btn::before{content:"";position:absolute;left:-60%;top:0;height:100%;width:45%;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);
+    transform:skewX(-20deg);animation:abshine 4s linear infinite;}
+  @keyframes abshine{0%{left:-60%}100%{left:130%}}
+  .act-btn:hover{transform:translateY(-2px);
+    box-shadow:0 0 0 1px rgba(0,255,65,.6),0 10px 26px rgba(0,255,65,.5),inset 0 1px 0 rgba(255,255,255,.3);}
+  .act-btn:active{transform:translateY(0) scale(.98);}
+  .act-btn svg{width:17px;height:17px;flex:0 0 auto;}
+  /* secondary editor buttons (outline style) */
+  .act-btn.sec{color:var(--g);background:transparent;border:1px solid rgba(0,255,65,.4);
+    box-shadow:0 0 0 1px rgba(0,255,65,.08);text-shadow:0 0 6px rgba(0,255,65,.5);}
+  .act-btn.sec::before{display:none;}
+  .act-btn.sec:hover{background:rgba(0,255,65,.12);border-color:var(--g);
+    box-shadow:0 0 12px rgba(0,255,65,.3);}
+  /* small outline buttons in the editor bar (NUW/LOAD) */
+  .act-btn.sm{padding:8px 16px;font-size:11.5px;letter-spacing:.8px;}
+  .act-btn.sm svg{width:14px;height:14px;}
   #statusMsg{font-size:11px;color:var(--g2);opacity:.7;min-height:14px;margin-top:4px;
     text-shadow:0 0 4px rgba(0,255,65,.3);}
   #statusMsg.err{color:var(--err);text-shadow:0 0 6px rgba(255,59,59,.5);}
@@ -752,8 +816,8 @@ HTML = r"""<!DOCTYPE html>
 
 <header>
   <div class="tabs">
-    <button class="tab act" id="tabTerm" type="button">TERMINAL</button>
-    <button class="tab" id="tabFiles" type="button">FILES</button>
+    <button class="tab act" id="tabTerm" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M6 9l3 3-3 3M12 18h6"/></svg>TERMINAL</button>
+    <button class="tab" id="tabFiles" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h7l2 2h7v11H4z"/></svg>FILES</button>
   </div>
   <span class="dot" id="dot"></span>
   <span class="title glitch" id="vtitle" data-text="TERMINAL">TERMINAL</span>
@@ -766,7 +830,7 @@ HTML = r"""<!DOCTYPE html>
 <!-- real-time system stats -->
 <div class="stats-panel" id="statsPanel">
   <div class="stat-item">
-    <div class="stat-row">
+    <div class="stat-top">
       <svg viewBox="0 0 64 64" fill="none"><rect x="10" y="12" width="44" height="30" rx="3" stroke="#00ff41" stroke-width="3" fill="none"/><rect x="26" y="28" width="12" height="8" fill="#00ff41" fill-opacity="0.3" stroke="#00ff41" stroke-width="1.5"/></svg>
       <span class="label">CPU</span>
       <span class="val" id="val-cpu">0%</span>
@@ -774,7 +838,7 @@ HTML = r"""<!DOCTYPE html>
     <div class="bar-wrap"><div class="bar-fill" id="bar-cpu" style="width:0%"></div></div>
   </div>
   <div class="stat-item">
-    <div class="stat-row">
+    <div class="stat-top">
       <svg viewBox="0 0 64 64" fill="none"><rect x="12" y="14" width="40" height="26" rx="3" stroke="#00ff41" stroke-width="3" fill="none"/><rect x="16" y="18" width="32" height="7" rx="1" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/><rect x="16" y="27" width="32" height="7" rx="1" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/></svg>
       <span class="label">RAM</span>
       <span class="val" id="val-ram">0/0 GB</span>
@@ -782,7 +846,7 @@ HTML = r"""<!DOCTYPE html>
     <div class="bar-wrap"><div class="bar-fill" id="bar-ram" style="width:0%"></div></div>
   </div>
   <div class="stat-item">
-    <div class="stat-row">
+    <div class="stat-top">
       <svg viewBox="0 0 64 64" fill="none"><ellipse cx="32" cy="32" rx="22" ry="8" stroke="#00ff41" stroke-width="3" fill="none"/><ellipse cx="32" cy="32" rx="11" ry="4" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/></svg>
       <span class="label">DISK</span>
       <span class="val" id="val-disk">0/0 GB</span>
@@ -790,9 +854,9 @@ HTML = r"""<!DOCTYPE html>
     <div class="bar-wrap"><div class="bar-fill" id="bar-disk" style="width:0%"></div></div>
   </div>
   <div class="stat-item">
-    <div class="stat-row">
+    <div class="stat-top">
       <svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="22" stroke="#00ff41" stroke-width="3" fill="none"/><path d="M32 14a18 18 0 0 1 18 18" stroke="#00ff41" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
-      <span class="label">UPTIME</span>
+      <span class="label">UP</span>
       <span class="val" id="val-uptime">0s</span>
     </div>
   </div>
@@ -830,9 +894,15 @@ HTML = r"""<!DOCTYPE html>
     <textarea id="codeArea" class="code-area" spellcheck="false"
       placeholder="کۆد لە دەرەوە پەیست بکە… یان ناوی فایلێک بنووسە و LOAD بکە بۆ دەستکاری."></textarea>
     <div class="editor-actions">
-      <button class="ui pri" id="runBtn" type="button">▶ RUN</button>
-      <button class="ui" id="saveBtn" type="button">💾 SAVE</button>
-      <button class="ui" id="clearCodeBtn" type="button">CLEAR</button>
+      <button class="act-btn" id="runBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> RUN
+      </button>
+      <button class="act-btn sec" id="saveBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7"/></svg> SAVE
+      </button>
+      <button class="act-btn sec" id="clearCodeBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg> CLEAR
+      </button>
     </div>
     <div id="statusMsg"></div>
   </div>
@@ -842,7 +912,9 @@ HTML = r"""<!DOCTYPE html>
   <span class="ps">$</span>
   <input id="inp" type="text" autocomplete="off" autocapitalize="off" autocorrect="off"
          spellcheck="false" placeholder="command...">
-  <button class="ui send" id="sendBtn" type="button">RUN</button>
+  <button class="send" id="sendBtn" type="button">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> RUN
+  </button>
 </footer>
 
 <script>
@@ -920,11 +992,11 @@ function updateStats(s){
     setBar("bar-cpu",s.cpu,s.cpu>70,s.cpu>90);
   }
   if(s.ram_pct!==undefined){
-    $("val-ram").textContent=s.ram_used_gb+"/"+s.ram_total_gb+" GB";
+    $("val-ram").textContent=s.ram_used_gb+"/"+Math.round(s.ram_total_gb)+"G";
     setBar("bar-ram",s.ram_pct,s.ram_pct>70,s.ram_pct>90);
   }
   if(s.disk_pct!==undefined){
-    $("val-disk").textContent=s.disk_used_gb+"/"+s.disk_total_gb+" GB";
+    $("val-disk").textContent=s.disk_used_gb+"/"+Math.round(s.disk_total_gb)+"G";
     setBar("bar-disk",s.disk_pct,s.disk_pct>70,s.disk_pct>90);
   }
   if(s.uptime!==undefined){
@@ -953,7 +1025,7 @@ function newBlock(cmd){
   div.innerHTML=`<div class="bhead"><span class="bcmd">${esc(cmd)}</span>
     <span class="bstat" data-stat>RUNNING</span>
     <button class="ui bcopy" data-copy>COPY</button></div>
-    <pre class="out empty" data-out>running…</pre>`;
+    <pre class="out empty running" data-out>running…</pre>`;
   $("termView").appendChild(div); current=div.querySelector("[data-out]");
   scrollBottom();
   return div;
@@ -967,7 +1039,10 @@ function appendOut(text){
     const block=current.closest(".block");
     if(block){
       const stat=block.querySelector("[data-stat]");
-      if(stat.textContent==="RUNNING"){ stat.textContent="DONE"; stat.classList.add("done"); }
+      if(stat.textContent==="RUNNING"){
+        stat.textContent="DONE"; stat.classList.add("done");
+        current.classList.remove("running");
+      }
     }
   }
 }
@@ -977,6 +1052,8 @@ function setStat(div,stat){
   if(stat==="DONE") el.classList.add("done");
   if(stat==="ERROR") el.classList.add("err");
   if(stat==="STOPPED") el.classList.add("stopped");
+  const out=div.querySelector("[data-out]");
+  if(out && stat!=="RUNNING") out.classList.remove("running");
 }
 
 function processEvent(ev){
