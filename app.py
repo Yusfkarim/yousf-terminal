@@ -663,6 +663,40 @@ LAUNCHER_PAGE = """<!doctype html>
   .wide .gx b{display:block;font-size:13.5px}
   .wide .gx span{font-size:11px;color:var(--dim)}
 
+  /* ── terminal launcher (top of apps) ─────────────────── */
+  .term-launch{position:relative;display:flex;align-items:center;gap:16px;padding:18px 20px;
+    border-radius:16px;text-decoration:none;color:#dcdce4;overflow:hidden;
+    background:linear-gradient(115deg,#06120a 0%,#04100a 40%,#07180d 100%);
+    border:1px solid rgba(0,255,65,.35);
+    box-shadow:0 0 0 1px rgba(0,255,65,.08),0 8px 30px rgba(0,255,65,.12),inset 0 0 30px rgba(0,255,65,.05)}
+  .term-launch::before{content:"";position:absolute;left:-30%;top:0;height:100%;width:60%;
+    background:linear-gradient(90deg,transparent,rgba(0,255,65,.14),transparent);
+    transform:skewX(-18deg);animation:tlseep 6s linear infinite;pointer-events:none}
+  @keyframes tlseep{0%{left:-60%}100%{left:130%}}
+  .term-launch::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.16) 2px 3px);opacity:.5}
+  .term-launch>span.hkscan{position:absolute;left:0;right:0;top:0;height:50%;pointer-events:none;
+    background:linear-gradient(180deg,rgba(0,255,65,.18),transparent);opacity:.6}
+  .term-launch:hover{border-color:#00ff41;transform:translateY(-2px);
+    box-shadow:0 0 0 1px rgba(0,255,65,.25),0 12px 40px rgba(0,255,65,.25),inset 0 0 40px rgba(0,255,65,.09)}
+  .term-launch .tlico{flex:none;width:58px;height:58px;filter:drop-shadow(0 0 10px rgba(0,255,65,.5))}
+  .term-launch .tlico svg{width:58px;height:58px}
+  .term-launch .tx{flex:1;min-width:0;position:relative;z-index:2}
+  .term-launch .tx b{display:block;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;
+    letter-spacing:1.5px;color:#00ff41;text-shadow:0 0 8px rgba(0,255,65,.6)}
+  .term-launch .tx em{display:block;font-style:normal;font-size:11.5px;color:var(--dim);margin-top:2px}
+  .term-launch .tx .livestats{display:inline-flex;align-items:center;gap:6px;margin-top:7px;
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;color:#00ff41;
+    padding:3px 9px;border-radius:999px;background:rgba(0,255,65,.1);border:1px solid rgba(0,255,65,.3)}
+  .term-launch .tx .ld{width:7px;height:7px;border-radius:50%;background:#00ff41;box-shadow:0 0 8px #00ff41;animation:tlpulse 1.4s ease-in-out infinite}
+  @keyframes tlpulse{0%,100%{opacity:.5}50%{opacity:1}}
+  .term-launch .go{flex:none;font-size:12px;color:#00ff41;font-weight:700;position:relative;z-index:2;
+    padding:7px 13px;border-radius:9px;border:1px solid rgba(0,255,65,.4);background:rgba(0,255,65,.08);
+    transition:.2s}
+  .term-launch:hover .go{background:rgba(0,255,65,.2);border-color:#00ff41;box-shadow:0 0 12px rgba(0,255,65,.4)}
+  body.light .term-launch{background:linear-gradient(115deg,#e9fff0 0%,#e3f8ea 100%);border-color:rgba(0,140,40,.4)}
+  body.light .term-launch .tx b,body.light .term-launch .tx .livestats,body.light .term-launch .go{color:#008f24}
+
   /* ── note / footer ────────────────────────────────────── */
   .note{margin-top:24px;padding:15px 17px;border-radius:var(--r);background:var(--panel2);
     border:1px solid var(--line);font-size:11.5px;line-height:2;color:var(--dim)}
@@ -839,6 +873,43 @@ LAUNCHER_PAGE = """<!doctype html>
       <span class="stat">١٦ ئامراز و دێسکتۆپ</span>
     </div>
   </header>
+
+  <div class="sect"><h2>تەرمیناڵی هاکەر · ROOT</h2><span class="rule"></span><span class="n"> سەرەوە </span></div>
+  <a class="term-launch" href="/terminal" id="termLaunch">
+    <span class="hkscan" aria-hidden="true"></span>
+    <span class="tlico">
+      <svg viewBox="0 0 64 64" fill="none">
+        <defs>
+          <linearGradient id="tls" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#00ff41" stop-opacity="1"/>
+            <stop offset="1" stop-color="#009e1f" stop-opacity="0.55"/>
+          </linearGradient>
+          <filter id="tlsG" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="3" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <rect x="3" y="3" width="58" height="58" rx="15" fill="#06120a" stroke="url(#tls)" stroke-opacity="0.5" stroke-width="1.6"/>
+        <g filter="url(#tlsG)">
+          <rect x="11" y="13" width="42" height="30" rx="5" fill="#03100a" stroke="url(#tls)" stroke-width="2.6"/>
+          <rect x="11" y="13" width="42" height="6" rx="5" fill="url(#tls)" fill-opacity="0.2"/>
+          <circle cx="16" cy="16" r="2.1" fill="#00ff41" fill-opacity="0.85"/>
+          <circle cx="22.5" cy="16" r="2.1" fill="#00ff41" fill-opacity="0.35"/>
+          <circle cx="29" cy="16" r="2.1" fill="#00ff41" fill-opacity="0.18"/>
+          <path d="M17 25 L25 25 M25 25 L21 31 M25 25 L29 31" stroke="url(#tls)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <path d="M33 25 L41 25" stroke="url(#tls)" stroke-width="2" stroke-linecap="round"/>
+          <rect x="15" y="47" width="34" height="9" rx="2.5" fill="none" stroke="url(#tls)" stroke-width="2"/>
+          <path d="M21 51.5 L25.5 51.5 M30.5 51.5 L35 51.5 M39.5 51.5 L44 51.5" stroke="url(#tls)" stroke-width="1.9" stroke-linecap="round"/>
+        </g>
+      </svg>
+    </span>
+    <span class="tx">
+      <b>TERMINAL // ROOT_ACCESS</b>
+      <em>تەرمیناڵی هاکەری بەردەوام · tmux · باکگراوند · بێ Tailscale</em>
+      <span class="livestats" id="tlive"><span class="ld"></span>live RAM · DISK · CPU ↗</span>
+    </span>
+    <span class="go">کردنەوە ↗</span>
+  </a>
 
   <div class="sect"><h2>سێرڤەرەکانی opencode</h2><span class="rule"></span><span class="n">١–٥</span></div>
   <div class="grid opencode" id="rows">

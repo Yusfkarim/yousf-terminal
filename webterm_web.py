@@ -576,41 +576,51 @@ HTML = r"""<!DOCTYPE html>
     box-shadow:0 0 10px rgba(0,255,65,.2);}
   button.ui.pri:hover{background:rgba(0,255,65,.28);box-shadow:0 0 16px rgba(0,255,65,.35);}
 
-  /* ── stats panel ─────────────────────────────────────────────── */
+  /* ── stats panel (big & prominent) ─────────────────────── */
   .stats-panel{position:relative;z-index:10;flex:0 0 auto;
-    border-bottom:1px solid var(--line2);background:rgba(0,255,65,.03);
-    padding:6px 14px;display:flex;gap:16px;font-size:10.5px;overflow-x:auto;
+    border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(0,255,65,.06),rgba(0,255,65,.02));
+    padding:9px 14px;display:flex;gap:10px;overflow-x:auto;
     -webkit-overflow-scrolling:touch;}
-  .stat-item{display:flex;align-items:center;gap:6px;white-space:nowrap;flex:0 0 auto;}
-  .stat-item svg{width:14px;height:14px;flex:0 0 auto;}
-  .stat-item .label{color:var(--g2);opacity:.7;}
-  .stat-item .val{color:var(--g);font-weight:700;text-shadow:0 0 5px rgba(0,255,65,.4);
-    font-variant-numeric:tabular-nums;}
-  .bar-wrap{width:50px;height:6px;background:rgba(0,255,65,.1);border-radius:3px;
+  .stat-item{display:flex;flex-direction:column;gap:5px;min-width:128px;flex:1 1 auto;
+    padding:7px 11px;border-radius:9px;background:rgba(0,0,0,.28);border:1px solid var(--line2);}
+  .stat-item svg{width:18px;height:18px;flex:0 0 auto;}
+  .stat-row{display:flex;align-items:center;gap:7px;}
+  .stat-item .label{color:var(--g2);font-size:11px;font-weight:700;letter-spacing:1px;opacity:.85;}
+  .stat-item .val{color:var(--g);font-weight:800;font-size:15px;text-shadow:0 0 8px rgba(0,255,65,.6);
+    font-variant-numeric:tabular-nums;margin-left:auto;}
+  .bar-wrap{width:100%;height:9px;background:rgba(0,255,65,.1);border-radius:5px;
     overflow:hidden;flex:0 0 auto;}
   .bar-fill{height:100%;background:linear-gradient(90deg,var(--g2),var(--g));
-    border-radius:3px;transition:width .4s ease;box-shadow:0 0 6px rgba(0,255,65,.5);}
+    border-radius:5px;transition:width .4s ease;box-shadow:0 0 8px rgba(0,255,65,.6);}
   .bar-fill.warn{background:linear-gradient(90deg,var(--warn),#ff8800);
-    box-shadow:0 0 6px rgba(255,184,0,.5);}
+    box-shadow:0 0 8px rgba(255,184,0,.6);}
   .bar-fill.crit{background:linear-gradient(90deg,var(--err),#ff6666);
-    box-shadow:0 0 6px rgba(255,59,59,.5);}
+    box-shadow:0 0 8px rgba(255,59,59,.6);}
 
   /* ── session switcher bar ────────────────────────────────────── */
   .sessbar{position:relative;z-index:10;display:flex;gap:5px;align-items:center;
     padding:4px 14px;border-bottom:1px solid var(--line2);
     background:rgba(0,255,65,.04);flex:0 0 auto;overflow-x:auto;
     -webkit-overflow-scrolling:touch;min-height:30px;}
-  .sess-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;
+  .sess-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px 3px 10px;
     border-radius:999px;border:1px solid var(--line);font-size:11px;
     color:var(--g2);cursor:pointer;white-space:nowrap;background:transparent;
     font-family:inherit;transition:.2s;}
   .sess-chip:hover{border-color:var(--g);color:var(--g);}
   .sess-chip.act{background:rgba(0,255,65,.15);color:var(--g);border-color:var(--g);
     text-shadow:0 0 6px rgba(0,255,65,.6);box-shadow:0 0 10px rgba(0,255,65,.15);}
+  .sess-chip .sd{margin-left:1px}
   .sess-chip .sd{width:7px;height:7px;border-radius:50%;background:var(--g);
     flex:none;box-shadow:0 0 6px var(--g);animation:pulse 2s ease-in-out infinite;}
   .sess-chip.off .sd{background:#555;box-shadow:none;animation:none;}
   .sess-chip.off{color:#555;}
+  .sess-x{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;
+    border-radius:50%;border:none;background:rgba(255,59,59,.15);color:var(--err);
+    cursor:pointer;flex:none;padding:0;transition:.15s;margin-left:1px;
+    -webkit-appearance:none;appearance:none;}
+  .sess-x svg{width:8px;height:8px;display:block;}
+  .sess-x:hover{background:rgba(255,59,59,.4);box-shadow:0 0 8px rgba(255,59,59,.5);}
+  .sess-x::-webkit-scrollbar{display:none}
   .sess-new{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;
     border:1px dashed rgba(0,255,65,.4);color:var(--g2);font-size:11px;cursor:pointer;
     background:transparent;font-family:inherit;white-space:nowrap;transition:.2s;}
@@ -625,9 +635,12 @@ HTML = r"""<!DOCTYPE html>
   @keyframes blockIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
   .bhead{display:flex;align-items:center;gap:8px;padding:6px 10px;
     border-bottom:1px solid var(--line2);background:rgba(0,255,65,.05);}
-  .bcmd{flex:1;font-size:12px;word-break:break-all;
-    text-shadow:0 0 6px rgba(0,255,65,.5);}
-  .bcmd::before{content:"› ";color:var(--g2);opacity:.6;}
+  .bcmd{flex:1;font-size:12px;word-break:break-all;font-weight:700;
+    color:#9affb0;text-shadow:0 0 6px rgba(0,255,65,.7);
+    background:linear-gradient(90deg,rgba(0,255,65,.1),rgba(0,255,65,.03));
+    border-radius:4px;padding:2px 7px;margin:-2px -3px;
+    border-left:2px solid var(--g);}
+  .bcmd::before{content:"› ";color:var(--g);opacity:.9;text-shadow:0 0 8px rgba(0,255,65,.8);}
   .bstat{font-size:9.5px;color:var(--g2);opacity:.85;flex:0 0 auto;
     padding:2px 7px;border-radius:3px;background:rgba(0,255,65,.08);
     border:1px solid var(--line2);letter-spacing:1px;}
@@ -735,26 +748,35 @@ HTML = r"""<!DOCTYPE html>
 <!-- real-time system stats -->
 <div class="stats-panel" id="statsPanel">
   <div class="stat-item">
-    <svg viewBox="0 0 64 64" fill="none"><rect x="10" y="12" width="44" height="30" rx="3" stroke="#00ff41" stroke-width="3" fill="none"/><rect x="26" y="28" width="12" height="8" fill="#00ff41" fill-opacity="0.3" stroke="#00ff41" stroke-width="1.5"/></svg>
-    <span class="label">CPU</span>
+    <div class="stat-row">
+      <svg viewBox="0 0 64 64" fill="none"><rect x="10" y="12" width="44" height="30" rx="3" stroke="#00ff41" stroke-width="3" fill="none"/><rect x="26" y="28" width="12" height="8" fill="#00ff41" fill-opacity="0.3" stroke="#00ff41" stroke-width="1.5"/></svg>
+      <span class="label">CPU</span>
+      <span class="val" id="val-cpu">0%</span>
+    </div>
     <div class="bar-wrap"><div class="bar-fill" id="bar-cpu" style="width:0%"></div></div>
-    <span class="val" id="val-cpu">0%</span>
   </div>
   <div class="stat-item">
-    <svg viewBox="0 0 64 64" fill="none"><rect x="12" y="14" width="40" height="26" rx="3" stroke="#00ff41" stroke-width="3" fill="none"/><rect x="16" y="18" width="32" height="7" rx="1" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/><rect x="16" y="27" width="32" height="7" rx="1" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/></svg>
-    <span class="label">RAM</span>
+    <div class="stat-row">
+      <svg viewBox="0 0 64 64" fill="none"><rect x="12" y="14" width="40" height="26" rx="3" stroke="#00ff41" stroke-width="3" fill="none"/><rect x="16" y="18" width="32" height="7" rx="1" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/><rect x="16" y="27" width="32" height="7" rx="1" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/></svg>
+      <span class="label">RAM</span>
+      <span class="val" id="val-ram">0/0 GB</span>
+    </div>
     <div class="bar-wrap"><div class="bar-fill" id="bar-ram" style="width:0%"></div></div>
-    <span class="val" id="val-ram">0/0 GB</span>
   </div>
   <div class="stat-item">
-    <svg viewBox="0 0 64 64" fill="none"><ellipse cx="32" cy="32" rx="22" ry="8" stroke="#00ff41" stroke-width="3" fill="none"/><ellipse cx="32" cy="32" rx="11" ry="4" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/></svg>
-    <span class="label">DISK</span>
+    <div class="stat-row">
+      <svg viewBox="0 0 64 64" fill="none"><ellipse cx="32" cy="32" rx="22" ry="8" stroke="#00ff41" stroke-width="3" fill="none"/><ellipse cx="32" cy="32" rx="11" ry="4" fill="#00ff41" fill-opacity="0.2" stroke="#00ff41" stroke-width="1.5"/></svg>
+      <span class="label">DISK</span>
+      <span class="val" id="val-disk">0/0 GB</span>
+    </div>
     <div class="bar-wrap"><div class="bar-fill" id="bar-disk" style="width:0%"></div></div>
-    <span class="val" id="val-disk">0/0 GB</span>
   </div>
   <div class="stat-item">
-    <span class="label">UPTIME</span>
-    <span class="val" id="val-uptime">0s</span>
+    <div class="stat-row">
+      <svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="22" stroke="#00ff41" stroke-width="3" fill="none"/><path d="M32 14a18 18 0 0 1 18 18" stroke="#00ff41" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+      <span class="label">UPTIME</span>
+      <span class="val" id="val-uptime">0s</span>
+    </div>
   </div>
 </div>
 
@@ -989,17 +1011,46 @@ async function refreshSessions(){
   const sessions=await fetchSessions();
   const bar=$("sessbar");
   bar.innerHTML=sessions.map(s=>`
-    <button class="sess-chip ${s.id===activeSid?'act':''} ${s.running?'':'off'}" data-sid="${s.id}" type="button">
+    <span class="sess-chip ${s.id===activeSid?'act':''} ${s.running?'':'off'}" data-sid="${s.id}">
       <span class="sd"></span>${s.id}
-    </button>`).join('')+'<button class="sess-new" id="sessNew" type="button">+ NEW</button>';
-  bar.querySelectorAll(".sess-chip").forEach(b=>{
-    b.addEventListener("click",()=>attachSession(b.dataset.sid));
+      <button class="sess-x" data-del="${s.id}" type="button" title="سڕینەوەی جلسةکە">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </span>`).join('')+'<button class="sess-new" id="sessNew" type="button">+ NEW</button>';
+  bar.querySelectorAll(".sess-chip").forEach(el=>{
+    el.addEventListener("click",e=>{
+      if(e.target.closest(".sess-x")) return;
+      attachSession(el.dataset.sid);
+    });
+  });
+  bar.querySelectorAll(".sess-x").forEach(b=>{
+    b.addEventListener("click",e=>{
+      e.stopPropagation();
+      const sid=b.dataset.del;
+      if(!confirm("تەنها جلسةکە "+sid+" بسڕیتەوە؟\nتوڵ و شتەکانی تر وەک خۆیان دەمێنن و نەسڕێنەوە.")) return;
+      deleteSession(sid);
+    });
   });
   $("sessNew").addEventListener("click",createSession);
   if(activeSid){
     const s=sessions.find(x=>x.id===activeSid);
     dot.classList.toggle("off", !s || !s.running);
   }
+}
+async function deleteSession(sid){
+  try{
+    await fetch("/terminal/api/sessions/"+sid+"/delete",{method:"POST"});
+    setStatus("✓ جلسةکە "+sid+" بسڕایەوە (توڵ و شتەکان بەیینەی خۆیان)");
+    if(activeSid===sid){
+      activeSid=null;
+      if(sessEs){ try{sessEs.close();}catch(_){} }
+      clearTermDisplay();
+      const sessions=await fetchSessions();
+      if(sessions.length){ attachSession(sessions[sessions.length-1].id); }
+      else { await createSession(); }
+    }
+  }catch(e){ setStatus("سڕینەوە سەرکەوتوو نەبوو",true); }
+  refreshSessions();
 }
 
 /* ── run ── */
