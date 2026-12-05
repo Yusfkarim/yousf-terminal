@@ -22,7 +22,7 @@ import freellm_router
 import kilo_desktop
 import devin_desktop
 import vscode_desktop
-import cyberstrike_desktop
+import cyberstrike_web
 import android_desktop
 import extra_desktops
 import codex_desktop
@@ -137,7 +137,7 @@ _DESK_SPECS = [
     ("claude",  21,  "Claude Code",   "X11 · Ubuntu 24.04 · port 5920", ("CLAUDE_HOME", "/data/claude-desktop"), "127.0.0.1:5920", None),
     ("opencode", 22, "OpenCode Desktop", "X11 · Ubuntu 24.04 · port 5921", ("OPENCODE_HOME", "/data/opencode-desktop"), "127.0.0.1:5921", None),
     ("ubuntu", 23, "Ubuntu Desktop", "XFCE · TigerVNC · port 5922", ("UBUNTU_DESKTOP_HOME", "/data/ubuntu-desktop"), "127.0.0.1:5922", None),
-    ("cyberstrike", 24, "CyberStrike Desktop", "X11 · port 5905", ("CYBERSTRIKE_HOME", "/data/cyberstrike"), "127.0.0.1:5905", None),
+    ("cyberstrike", 24, "CyberStrike Web", "web · server 4096", None, None, "/cyberstrike/"),
 ]
 
 
@@ -154,7 +154,7 @@ def _is_running(key, n):
         if key == "claude":  return bool(claude_desktop.running())
         if key == "opencode": return bool(opencode_desktop.running())
         if key == "ubuntu": return bool(ubuntu_desktop.running())
-        if key == "cyberstrike": return bool(cyberstrike_desktop.running())
+        if key == "cyberstrike": return bool(cyberstrike_web.running())
         if key == "antigravity": return bool(antigravity_web.running())
         return bool(extra_desktops.running(n))
     except Exception:
@@ -928,11 +928,11 @@ LAUNCHER_PAGE = """<!doctype html>
 
   <div class="sect"><h2>دێسکتۆپ و ئامرازەکان</h2><span class="rule"></span><span class="n">٧–٢٣</span></div>
     <div class="grid" id="tools">
-    <a class="card" data-key="cyberstrike" href="/cyberstrike-desktop/"><span class="hkscan" aria-hidden="true"></span>
+    <a class="card" data-key="cyberstrike" href="/cyberstrike/"><span class="hkscan" aria-hidden="true"></span>
       <span class="num"></span>
       <button type="button" class="kill" data-key="cyberstrike" hidden title="کوژاندنەوە"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3.2v8.6"/><path d="M6.6 6.4a7.6 7.6 0 1 0 10.8 0"/></svg></button>
       <span class="ico"><img src="/icons/icon-cyberstrike.svg?v=__STAMP__" alt=""></span>
-      <span class="t">CyberStrike Desktop<em>دێسکتۆپی CyberStrike</em></span>
+      <span class="t">CyberStrike Web<em>وێب · لە ناو خۆی کاردەکات</em></span>
       <span class="badge"><span class="d"></span>پشکنین…</span>
     </a>
     <a class="card" data-key="kilo" href="/kilo-desktop/"><span class="hkscan" aria-hidden="true"></span> href="/kilo-desktop/"><span class="hkscan" aria-hidden="true"></span>
@@ -1247,7 +1247,7 @@ const TOOLS = {
 const NAMES_LONG = {kilo:'Kilo Desktop', codex:'Codex Web', devin:'Devin Desktop',
   vscode:'VS Code', android:'Android Studio', deepai:'DeepAI Code', qoder:'Qoder IDE',
   orca:'Orca', qwencoder:'Qwen Coder', goose:'Goose', antigravity:'Antigravity CLI',
-  deepseek:'DeepSeek Harness', cursor:'Cursor Web', claude:'Claude Code', opencode:'OpenCode Desktop', ubuntu:'Ubuntu Desktop', cyberstrike:'CyberStrike Desktop'};
+  deepseek:'DeepSeek Harness', cursor:'Cursor Web', claude:'Claude Code', opencode:'OpenCode Desktop', ubuntu:'Ubuntu Desktop', cyberstrike:'CyberStrike Web'};
 
 document.querySelectorAll('#tools .kill').forEach(btn => {
   const key = btn.dataset.key;
@@ -1511,16 +1511,11 @@ class H(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
             return ubuntu_desktop.proxy(self)
-        if u.path == "/cyberstrike-desktop" or u.path.startswith("/cyberstrike-desktop/"):
+        if u.path == "/cyberstrike" or u.path.startswith("/cyberstrike/"):
             if not authorized(self.headers): return self._deny()
-            if u.path in ("/cyberstrike-desktop", "/cyberstrike-desktop/"):
-                if not cyberstrike_desktop.start(): return self.send_error(503, "CyberStrike desktop failed to start")
-                self.send_response(302)
-                self.send_header("Location", "/cyberstrike-desktop/vnc.html?autoconnect=1&resize=scale&reconnect=1&reconnect_delay=1500&path=websockify")
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return
-            return cyberstrike_desktop.proxy(self)
+            if u.path in ("/cyberstrike", "/cyberstrike/"):
+                if not cyberstrike_web.start(): return self.send_error(503, "CyberStrike Web failed to start")
+            return cyberstrike_web.proxy(self)
         if u.path == "/tool-cursor" or u.path.startswith("/tool-cursor/"):
             if not authorized(self.headers): return self._deny()
             try:
@@ -1684,12 +1679,12 @@ class H(BaseHTTPRequestHandler):
                 with open(os.path.join(os.environ.get('UBUNTU_DESKTOP_HOME', '/data/ubuntu-desktop'), '.vnc_password')) as f: result['ubuntu_password'] = f.read().strip()
             except OSError: result['ubuntu_password'] = ''
             try:
-                with open(os.path.join(os.environ.get('CYBERSTRIKE_HOME', '/data/cyberstrike'), '.vnc_password')) as f: result['cyberstrike_password'] = f.read().strip()
+                with open(os.path.join(os.environ.get('CYBERSTRIKE_HOME', '/data/cyberstrike'), '.server_password')) as f: result['cyberstrike_password'] = f.read().strip()
             except OSError: result['cyberstrike_password'] = ''
             result['claude_running'] = claude_desktop.running()
             result['opencode_running'] = opencode_desktop.running()
             result['ubuntu_running'] = ubuntu_desktop.running()
-            result['cyberstrike_running'] = cyberstrike_desktop.running()
+            result['cyberstrike_running'] = cyberstrike_web.running()
             return self._send(json.dumps(result), 'application/json')
         if u.path == "/api/status":
             if not authorized(self.headers):
@@ -1710,7 +1705,7 @@ class H(BaseHTTPRequestHandler):
                                           "claude_running": claude_desktop.running(),
                                           "opencode_running": opencode_desktop.running(),
                                           "ubuntu_running": ubuntu_desktop.running(),
-                                          "cyberstrike_running": cyberstrike_desktop.running(),
+                                          "cyberstrike_running": cyberstrike_web.running(),
                                           "running": sum(1 for s in slots if s["running"])}),
                               "application/json")
         if self._opencode():
@@ -1794,6 +1789,11 @@ class H(BaseHTTPRequestHandler):
         if u.path.startswith("/codex-web/"):
             if not authorized(self.headers): return self._deny()
             return codex_web.proxy(self)
+        if u.path == "/cyberstrike" or u.path.startswith("/cyberstrike/"):
+            if not authorized(self.headers): return self._deny()
+            if u.path in ("/cyberstrike", "/cyberstrike/"):
+                if not cyberstrike_web.start(): return self.send_error(503, "CyberStrike Web failed to start")
+            return cyberstrike_web.proxy(self)
         if u.path == "/login":
             try:
                 cred = json.loads(self._body() or b"{}")
@@ -1820,7 +1820,7 @@ class H(BaseHTTPRequestHandler):
             elif n == 23:
                 ok = ubuntu_desktop.start()
             elif n == 24:
-                ok = cyberstrike_desktop.start()
+                ok = cyberstrike_web.start()
             elif n in extra_desktops.SLOTS:
                 ok = extra_desktops.start(n)
             elif n not in (7, 8, 9, 10, 11):
@@ -1849,7 +1849,7 @@ class H(BaseHTTPRequestHandler):
                 ubuntu_desktop.stop()
                 return self._send('{"ok":1}', "application/json")
             if n == 24:
-                cyberstrike_desktop.stop()
+                cyberstrike_web.stop()
                 return self._send('{"ok":1}', "application/json")
             if n == 19:
                 deepseek_harness.stop()
