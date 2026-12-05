@@ -60,7 +60,7 @@ def _icon_assets():
     and the file itself is only cached briefly.
     """
     out = {}
-    for name in ("vscode", "androidstudio", "opencode"):
+    for name in ("vscode", "androidstudio", "opencode", "cyberstrike"):
         out["/icons/icon-%s.svg" % name] = ("icon-%s.svg" % name, "image/svg+xml")
     for name in ("qoder", "devin", "kilo", "antigravity", "codex", "deepai",
                  "deepseek", "goose", "ohmypi", "orca", "qwencoder", "opencode",
@@ -640,6 +640,13 @@ LAUNCHER_PAGE = """<!doctype html>
   .badge .d{width:6px;height:6px;border-radius:50%;background:#45454f;flex:none}
   .badge.on{color:#a7f3d0;background:rgba(52,211,153,.09);border-color:rgba(52,211,153,.24)}
   .badge.on .d{background:#34d399;box-shadow:0 0 8px rgba(52,211,153,.8)}
+  /* external download card */
+  .card.ext{background:linear-gradient(150deg,#0a160a,#0d120d);border-color:rgba(0,255,65,.22)}
+  .card.ext:hover{border-color:#00ff41;box-shadow:0 0 22px rgba(0,255,65,.18)}
+  .card.ext .ico img{filter:drop-shadow(0 0 8px rgba(0,255,65,.45))}
+  .card.ext .t{color:#e6ffee}
+  .badge .d.ext{background:#00ff41;box-shadow:0 0 8px rgba(0,255,65,.7)}
+  body.light .card.ext{background:linear-gradient(150deg,#e9fff0,#e3f8ea);border-color:rgba(0,140,40,.3)}
   .num{position:absolute;top:9px;inset-inline-start:10px;font-size:10px;font-weight:700;color:#4a4a56;
     font-variant-numeric:tabular-nums;letter-spacing:.5px}
   .kill{position:absolute;top:9px;inset-inline-end:9px;width:44px;height:44px;border-radius:50%;
@@ -917,8 +924,14 @@ LAUNCHER_PAGE = """<!doctype html>
   </div>
 
   <div class="sect"><h2>دێسکتۆپ و ئامرازەکان</h2><span class="rule"></span><span class="n">٧–٢٣</span></div>
-  <div class="grid" id="tools">
-    <a class="card" data-key="kilo" href="/kilo-desktop/"><span class="hkscan" aria-hidden="true"></span>
+    <div class="grid" id="tools">
+    <a class="card ext" data-key="cyberstrike" href="https://cyberstrike.io/download/" target="_blank" rel="noopener noreferrer"><span class="hkscan" aria-hidden="true"></span>
+      <span class="num"></span>
+      <span class="ico"><img src="/icons/icon-cyberstrike.svg?v=__STAMP__" alt=""></span>
+      <span class="t">CyberStrike Desktop<em>دێسکتۆپ · داگرتن لە ماڵپەڕی فەرمی</em></span>
+      <span class="badge"><span class="d ext"></span>Download ↗</span>
+    </a>
+    <a class="card" data-key="kilo" href="/kilo-desktop/"><span class="hkscan" aria-hidden="true"></span> href="/kilo-desktop/"><span class="hkscan" aria-hidden="true"></span>
       <span class="num"></span>
       <button type="button" class="kill" data-key="kilo" hidden title="کوژاندنەوە"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3.2v8.6"/><path d="M6.6 6.4a7.6 7.6 0 1 0 10.8 0"/></svg></button>
       <span class="ico"><img src="/icons/icon-kilo.png?v=__STAMP__" alt=""></span>

@@ -1,0 +1,23 @@
+<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="csG" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#00ff41" stop-opacity="1"/>
+      <stop offset="1" stop-color="#009e1f" stop-opacity="0.5"/>
+    </linearGradient>
+    <filter id="csF" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect x="3" y="3" width="58" height="58" rx="14" fill="#06120a" stroke="url(#csG)" stroke-opacity="0.4" stroke-width="1.5"/>
+  <g filter="url(#csF)">
+    <!-- shield outline -->
+    <path d="M32 11 L51 18 V31 C51 43 43 50 32 55 C21 50 13 43 13 31 V18 Z"
+          stroke="url(#csG)" stroke-width="2.8" fill="#03100a" stroke-linejoin="round"/>
+    <!-- shield top sheen -->
+    <path d="M32 11 L51 18 V31 C51 43 43 50 32 55 Z" fill="url(#csG)" fill-opacity="0.08"/>
+    <!-- crossed swords / strike mark -->
+    <path d="M24 30 L40 46 M40 30 L24 46" stroke="url(#csG)" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="32" cy="38" r="3.4" fill="#00ff41" fill-opacity="0.9"/>
+  </g>
+</svg>
