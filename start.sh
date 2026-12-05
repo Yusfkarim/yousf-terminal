@@ -45,6 +45,12 @@ OR_=/data/opencode-runtime
       || { echo "[first-boot] OPENCODE-DESKTOP INSTALL FAILED (pin mismatch or network) — desktop unavailable until next image bump"; rm -f /data/opencode-desktop.deb; }
   fi
 ) >> /data/first-boot-install.log 2>&1 &
+# CyberStrike GUI (Electron, ~237MB): same story as Chrome/OpenCode — installed
+# onto the persistent /data volume at first boot so the rootfs image stays
+# under Fly's 8 GiB unpack limit. The desktop launcher waits for the binary.
+if [ ! -x /data/development-tools/opt/cyberstrike/cyberstrike ]; then
+  ( bash /app/setup-cyberstrike.sh >> /data/first-boot-install.log 2>&1 ) &
+fi
 # Restore apt packages saved in /data/apt.txt (persistent installs)
 if [ -f /data/apt.txt ] && [ -s /data/apt.txt ]; then
   apt-get update -qq

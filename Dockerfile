@@ -78,7 +78,7 @@ WORKDIR /app
 # Cursor CLI lives on the /data volume (installed at first boot by start.sh):
 # baking it into the image pushed the uncompressed size over the 8 GiB unpack
 # limit of Fly machines.
-RUN useradd -m -s /bin/bash cursorweb && useradd -m -s /bin/bash agyweb && \
+RUN useradd -m -s /bin/bash cursorweb && useradd -m -s /bin/bash agyweb && useradd -m -s /bin/bash cyberstrikeuser && \
     groupadd -f claudedg && groupadd -f opencodedg && \
     useradd -m -s /bin/bash -G claudedg claudeuser && \
     useradd -m -s /bin/bash -G opencodedg opencodeuser && \
